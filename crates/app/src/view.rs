@@ -534,7 +534,9 @@ fn header(state: &State, p: Palette) -> Element<'_, Message> {
                 gap(),
                 mouse_area(
                     canvas(GearMark {
-                        color: if state.settings_open {
+                        // Also lit while a new release waits: the settings
+                        // are where it is installed.
+                        color: if state.settings_open || state.update.is_some() {
                             p.accent
                         } else {
                             p.faint
@@ -1704,6 +1706,48 @@ fn settings(state: &State, p: Palette) -> Element<'_, Message> {
     .interaction(mouse::Interaction::Pointer)
     .on_press(Message::Quit);
 
+    let install = if crate::update::installable() {
+        l.tr("Installer", "Install")
+    } else {
+        l.tr("Voir la version", "See the release")
+    };
+    let status: String = match (&state.update, state.updating) {
+        (Some(v), true) => format!("{}{v}…", l.tr("Téléchargement de ", "Downloading ")),
+        (Some(v), false) => format!(
+            "{}{v}{}",
+            l.tr("copycopy ", "copycopy "),
+            l.tr(" est disponible", " is available")
+        ),
+        (None, _) if state.config.check_updates => l
+            .tr(
+                "copycopy vérifie chaque jour sur GitHub",
+                "copycopy checks GitHub once a day",
+            )
+            .to_string(),
+        (None, _) => l.tr("Aucune vérification", "No checks").to_string(),
+    };
+    let mut switches = row![
+        pill(
+            l.tr("Activé", "On"),
+            Message::SetCheckUpdates(true),
+            state.config.check_updates
+        ),
+        pill(
+            l.tr("Désactivé", "Off"),
+            Message::SetCheckUpdates(false),
+            !state.config.check_updates
+        ),
+    ]
+    .spacing(8);
+    if state.update.is_some() && !state.updating {
+        switches = switches.push(Space::new().width(Length::Fill)).push(pill(
+            install,
+            Message::InstallUpdate,
+            true,
+        ));
+    }
+    let updates = column![switches, text(status).size(11.5).color(p.faint)].spacing(6);
+
     let card = container(
         column![
             label("LANGUE", "LANGUAGE"),
@@ -1729,6 +1773,9 @@ fn settings(state: &State, p: Palette) -> Element<'_, Message> {
             Space::new().height(Length::Fixed(8.0)),
             label("NETTOYAGE", "CLEANUP"),
             cleanup,
+            Space::new().height(Length::Fixed(8.0)),
+            label("MISES À JOUR", "UPDATES"),
+            updates,
             Space::new().height(Length::Fixed(14.0)),
             row![
                 text(concat!("copycopy v", env!("CARGO_PKG_VERSION"), " · MIT"))

@@ -45,6 +45,10 @@ pub struct Config {
     /// Interface language. Unset is English, whatever the system speaks:
     /// French is a choice made in the settings.
     pub language: Option<crate::locale::Locale>,
+    /// Ask GitHub once a day whether a newer release exists. On by default,
+    /// and the only request copycopy makes: it sends nothing but the request
+    /// itself, and one switch in the settings turns it off.
+    pub check_updates: bool,
 }
 
 impl Default for Config {
@@ -60,6 +64,7 @@ impl Default for Config {
             hide_secrets: true,
             rounded: true,
             language: None,
+            check_updates: true,
         }
     }
 }
@@ -124,6 +129,7 @@ impl Config {
                 // not silently square the window.
                 "corners" => config.rounded = !value.eq_ignore_ascii_case("square"),
                 "language" => config.language = crate::locale::Locale::parse(value),
+                "check_updates" => config.check_updates = truthy(value),
                 _ => {}
             }
         }
@@ -183,6 +189,8 @@ impl Config {
             "corners = {}\n",
             if self.rounded { "round" } else { "square" }
         ));
+        body.push_str("# Check GitHub once a day for a new version: true or false\n");
+        body.push_str(&format!("check_updates = {}\n", self.check_updates));
         if let Some(language) = self.language {
             body.push_str("# Interface language: fr or en. Unset is English.\n");
             body.push_str(&format!("language = {}\n", language.code()));
