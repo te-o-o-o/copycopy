@@ -211,6 +211,10 @@ jobs:
           # The disk image holds the app and a link to /Applications, so it can
           # be dragged into place. Without the link the app stayed on the
           # read-only volume, where removing the quarantine cannot work.
+          # The zip is what the in-app updater downloads: `ditto` keeps the
+          # signature intact, and the updater checks it before installing.
+          ditto -c -k --norsrc --noextattr --keepParent dmg/copycopy.app \
+            dist/copycopy-macos-universal.zip
           ln -s /Applications dmg/Applications
           hdiutil create -volname copycopy -srcfolder dmg -ov -format UDZO \
             dist/copycopy-macos-universal.dmg

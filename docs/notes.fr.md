@@ -64,6 +64,14 @@ CI » veut seulement dire que ça compile.
 - **Trois paires de thèmes.** Des gris sobres par défaut, avec un seul accent
   bleu-vert discret ; Minuit et Lavande, construits à partir des couleurs
   du logo, et Clinique dans les réglages.
+- **Mises à jour.** Une fois par jour, `curl` lit vers quel tag redirige
+  `/releases/latest` : ni API, ni JSON. Sur macOS, *Installer* télécharge le
+  zip de la release et ne le garde que si `codesign -R` y trouve la signature
+  de l'app installée, puis remplace le bundle après l'arrêt et relance. Les
+  copies qui ne peuvent pas se remplacer (`cargo build` en ad hoc, lancées
+  depuis l'image disque) affichent seulement la version. Windows et Linux
+  n'ont pas de signature à vérifier : ils ouvrent la page de la release au
+  lieu d'installer ce que GitHub a servi.
 
 ## Limites connues
 
