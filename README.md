@@ -56,7 +56,10 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
   the preview highlights what they will mask.
 - **Edit before copying**: Edit (or `⌘E` / `Ctrl+E`) turns the preview into an
   editor; `⌘↩` / `Ctrl+Enter` copies the result, kept as a new entry.
-- **Nothing leaves your machine**: no account, no cloud, no telemetry.
+- **Nothing leaves your machine**: no account, no cloud, no telemetry. The one
+  request is a daily look at the latest version on GitHub, off in the settings.
+- **Updates itself on macOS**: one click in the settings, checked against the
+  release signature. Windows and Linux link to the new release.
 - **Portable**: put a `copycopy.conf` next to the executable, and everything
   lives in that folder.
 - **Fast**: 100 000 entries, still 59 fps.

@@ -61,6 +61,13 @@ compiles.
 - **Three pairs of themes.** Plain greys by default, with one muted
   blue-green accent; Minuit and Lavande, built from the logo's colours, and
   Clinique in the settings.
+- **Updates.** Once a day, `curl` reads which tag `/releases/latest` redirects
+  to: no API, no JSON. On macOS, *Install* downloads the release zip and keeps
+  it only if `codesign -R` finds the installed app's own signature on it, then
+  swaps the bundle after quitting and relaunches. Copies that cannot replace
+  themselves (ad-hoc `cargo build`, run from the disk image) only show the
+  version. Windows and Linux have no signature to check against, so they open
+  the release page instead of installing whatever GitHub served.
 
 ## Known limits
 

@@ -60,7 +60,10 @@ copiez, et un raccourci le ramène. Anglais, 日本語, emoji 🎉 et code compr
 - **Retoucher avant de copier** : Modifier (ou `⌘E` / `Ctrl+E`) rend l'aperçu
   éditable ; `⌘↩` / `Ctrl+Entrée` copie le résultat, gardé comme nouvelle entrée.
 - **Rien ne sort de la machine** : pas de compte, pas de nuage, pas de
-  télémétrie.
+  télémétrie. Seule requête : un coup d'œil quotidien à la dernière version sur
+  GitHub, désactivable dans les réglages.
+- **Se met à jour sur macOS** : un clic dans les réglages, vérifié contre la
+  signature de la release. Windows et Linux renvoient vers la nouvelle version.
 - **Portable** : posez un `copycopy.conf` à côté de l'exécutable, et tout vit
   dans ce dossier.
 - **Rapide** : 100 000 entrées, toujours 59 fps.
