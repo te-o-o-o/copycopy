@@ -60,12 +60,12 @@ pub enum BackendKind {
 impl BackendKind {
     pub fn label(self) -> &'static str {
         match self {
-            BackendKind::X11Fixes => "X11/XFixes (événementiel)",
-            BackendKind::WaylandExt => "Wayland/ext-data-control (événementiel)",
-            BackendKind::WaylandWlr => "Wayland/wlr-data-control (événementiel)",
-            BackendKind::Windows => "Windows/ClipboardFormatListener (événementiel)",
+            BackendKind::X11Fixes => "X11/XFixes (events)",
+            BackendKind::WaylandExt => "Wayland/ext-data-control (events)",
+            BackendKind::WaylandWlr => "Wayland/wlr-data-control (events)",
+            BackendKind::Windows => "Windows/ClipboardFormatListener (events)",
             BackendKind::MacOs => "macOS/NSPasteboard changeCount (200 ms)",
-            BackendKind::Poll => "arboard (sondage 200 ms)",
+            BackendKind::Poll => "arboard (polling, 200 ms)",
         }
     }
 }
@@ -103,7 +103,7 @@ pub fn start(prefer: Option<&str>) -> Result<Watcher, String> {
                             },
                         })
                     }
-                    Err(e) => eprintln!("backend Wayland indisponible ({e})"),
+                    Err(e) => eprintln!("Wayland backend unavailable ({e})"),
                 },
                 Err(e) => eprintln!("Wayland : {e}"),
             }
@@ -117,7 +117,7 @@ pub fn start(prefer: Option<&str>) -> Result<Watcher, String> {
                         kind: BackendKind::X11Fixes,
                     })
                 }
-                Err(e) => eprintln!("backend X11 indisponible ({e})"),
+                Err(e) => eprintln!("X11 backend unavailable ({e})"),
             }
         }
     }
@@ -131,7 +131,7 @@ pub fn start(prefer: Option<&str>) -> Result<Watcher, String> {
                     kind: BackendKind::Windows,
                 })
             }
-            Err(e) => eprintln!("backend Windows indisponible ({e})"),
+            Err(e) => eprintln!("Windows backend unavailable ({e})"),
         }
     }
 
@@ -144,11 +144,11 @@ pub fn start(prefer: Option<&str>) -> Result<Watcher, String> {
                     kind: BackendKind::MacOs,
                 })
             }
-            Err(e) => eprintln!("backend macOS indisponible ({e})"),
+            Err(e) => eprintln!("macOS backend unavailable ({e})"),
         }
     }
 
-    eprintln!("repli sur le sondage périodique");
+    eprintln!("falling back to polling");
     poll::spawn(tx)?;
     Ok(Watcher {
         rx,

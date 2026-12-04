@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .map(|name| {
             let sym = keysym(name).unwrap_or_else(|| panic!("keysym inconnu : {name}"));
-            find(sym).unwrap_or_else(|| panic!("aucun keycode pour : {name}"))
+            find(sym).unwrap_or_else(|| panic!("no keycode for: {name}"))
         })
         .collect();
 
@@ -76,11 +76,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     conn.flush()?;
     std::thread::sleep(std::time::Duration::from_millis(60));
-    println!("envoyée");
+    println!("sent");
     Ok(())
 }
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!("press_key : XTEST est une extension X11, sans objet sur ce système");
+    eprintln!("press_key: XTEST is an X11 extension, nothing to do on this system");
 }

@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     conn.set_selection_owner(win, clipboard, x11rb::CURRENT_TIME)?;
     conn.flush()?;
     println!(
-        "propriétaire de CLIPBOARD, WM_CLASS={class}, pid={}",
+        "CLIPBOARD owner, WM_CLASS={class}, pid={}",
         std::process::id()
     );
 
@@ -126,5 +126,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!("fake_owner : client X11, sans objet sur ce système");
+    eprintln!("fake_owner: an X11 client, nothing to do on this system");
 }

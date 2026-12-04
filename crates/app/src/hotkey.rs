@@ -43,7 +43,7 @@ pub fn register(spec: &str) -> Hotkeys {
     let Some(hotkey) = parse(spec) else {
         return Hotkeys {
             _manager: None,
-            status: format!("raccourci « {spec} » illisible"),
+            status: format!("shortcut \"{spec}\" not understood"),
             registered: false,
         };
     };
@@ -53,7 +53,7 @@ pub fn register(spec: &str) -> Hotkeys {
         Err(e) => {
             return Hotkeys {
                 _manager: None,
-                status: format!("raccourci global indisponible ({e})"),
+                status: format!("global shortcut unavailable ({e})"),
                 registered: false,
             }
         }
@@ -63,7 +63,7 @@ pub fn register(spec: &str) -> Hotkeys {
         Ok(()) => {
             let mut status = spec.to_string();
             if cfg!(target_os = "linux") && wayland_session() {
-                status.push_str(" (X11 seulement — voir --show sous Wayland)");
+                status.push_str(" (X11 only — use --show under Wayland)");
             }
             Hotkeys {
                 _manager: Some(manager),
@@ -73,7 +73,7 @@ pub fn register(spec: &str) -> Hotkeys {
         }
         Err(e) => Hotkeys {
             _manager: None,
-            status: format!("{spec} refusé ({e})"),
+            status: format!("{spec} refused ({e})"),
             registered: false,
         },
     }
@@ -93,7 +93,7 @@ pub fn spawn_bridge(on_press: impl Fn() + Send + 'static) {
                 }
             }
         })
-        .expect("thread raccourci");
+        .expect("hotkey thread");
 }
 
 #[cfg(test)]

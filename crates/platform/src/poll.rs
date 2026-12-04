@@ -16,9 +16,7 @@ pub fn spawn(tx: Sender<Capture>) -> Result<(), String> {
     // that carry password managers' markers, so where they cannot be read some
     // other way, polling would record secrets. Better to capture nothing.
     if crate::secret_marked().is_none() {
-        return Err(
-            "sondage refusé : les marqueurs de secret ne peuvent pas être vérifiés ici".into(),
-        );
+        return Err("polling refused: secret markers cannot be checked here".into());
     }
     // Access is validated here so we fail immediately rather than silently
     // inside the thread.
@@ -35,7 +33,7 @@ fn run(tx: Sender<Capture>) {
     let mut clip = match arboard::Clipboard::new() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("sondage arrêté : {e}");
+            eprintln!("polling stopped: {e}");
             return;
         }
     };
@@ -88,7 +86,7 @@ fn run(tx: Sender<Capture>) {
             })
             .is_err()
         {
-            return; // L'UI est partie.
+            return; // The UI is gone.
         }
     }
 }
