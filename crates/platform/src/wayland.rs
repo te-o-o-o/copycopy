@@ -244,7 +244,7 @@ macro_rules! impl_data_control {
                                 }
                             }
                         }
-                        Err(e) => eprintln!("lecture de la sélection Wayland : {e}"),
+                        Err(e) => eprintln!("reading the Wayland selection: {e}"),
                     }
                 }
                 offer.destroy();
@@ -271,7 +271,7 @@ macro_rules! impl_data_control {
                     Ok(0) => break,
                     Ok(n) => {
                         if out.len() + n > MAX_BYTES {
-                            return Err(format!("contenu > {} Mio, ignoré", MAX_BYTES / 1048576));
+                            return Err(format!("content > {} MiB, ignored", MAX_BYTES / 1048576));
                         }
                         out.extend_from_slice(&chunk[..n]);
                     }
@@ -358,10 +358,11 @@ pub fn probe() -> Result<Variant, String> {
     } else if probe.wlr {
         Ok(Variant::Wlr)
     } else {
-        Err("le compositeur n'expose pas de protocole data-control \
-             (GNOME notamment) : impossible de surveiller le presse-papier en \
-             arrière-plan"
-            .into())
+        Err(
+            "the compositor offers no data-control protocol (GNOME, for \
+             one): the clipboard cannot be watched in the background"
+                .into(),
+        )
     }
 }
 

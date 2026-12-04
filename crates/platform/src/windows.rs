@@ -62,7 +62,7 @@ pub fn spawn(tx: Sender<Capture>) -> Result<(), String> {
 
     ready_rx
         .recv()
-        .map_err(|_| "le thread Win32 s'est arrêté".to_string())?
+        .map_err(|_| "the Win32 thread stopped".to_string())?
 }
 
 fn create_listener_window() -> Result<HWND, String> {
@@ -94,16 +94,16 @@ fn create_listener_window() -> Result<HWND, String> {
             CW_USEDEFAULT,
             0,
             0,
-            HWND_MESSAGE, // fenêtre message-only : jamais affichée
+            HWND_MESSAGE, // message-only window: never shown
             std::ptr::null_mut(),
             instance,
             std::ptr::null(),
         );
         if hwnd.is_null() {
-            return Err("CreateWindowExW a échoué".into());
+            return Err("CreateWindowExW failed".into());
         }
         if AddClipboardFormatListener(hwnd) == 0 {
-            return Err("AddClipboardFormatListener a échoué".into());
+            return Err("AddClipboardFormatListener failed".into());
         }
         Ok(hwnd)
     }

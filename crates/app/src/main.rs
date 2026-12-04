@@ -1229,7 +1229,7 @@ fn boot() -> (State, Task<Message>) {
     // with is corrected on disk in the same breath.
     let autostart = autostart::reconcile(config.autostart);
     if autostart != config.autostart {
-        println!("démarrage automatique : entrée retirée hors de l'application");
+        println!("autostart: entry removed outside the application");
         config.autostart = autostart;
         config.save();
     }
@@ -1241,15 +1241,15 @@ fn boot() -> (State, Task<Message>) {
     // the thread owning the event loop (Windows): `boot` satisfies both.
     let hotkeys = hotkey::register(&config.hotkey);
     println!(
-        "raccourci : {}{}",
+        "shortcut: {}{}",
         hotkeys.status,
         if hotkeys.registered {
             ""
         } else {
-            "  ← non actif"
+            "  ← not active"
         }
     );
-    println!("`copycopy --show` ouvre la fenêtre, `--quit` arrête le résident\n");
+    println!("`copycopy --show` opens the window, `--quit` stops the resident\n");
 
     let loaded = fonts::extra();
     println!(
@@ -1611,7 +1611,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::Wake(Wake::Hotkey) => {
             // Deliberately visible: for anyone starting the resident at login,
             // this is the only way to tell whether the shortcut fires.
-            println!("raccourci déclenché");
+            println!("shortcut pressed");
             state.toggle()
         }
         // The same as a drop reported at once, on Windows.
@@ -1689,8 +1689,8 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 if let Some(raw) = image::RgbaImage::from_raw(w, h, shot.rgba.to_vec()) {
                     let buf = flatten(&raw);
                     match buf.save(&path) {
-                        Ok(()) => println!("capture écrite : {} ({w}×{h})", path.display()),
-                        Err(e) => eprintln!("échec de la capture : {e}"),
+                        Ok(()) => println!("screenshot written: {} ({w}×{h})", path.display()),
+                        Err(e) => eprintln!("screenshot failed: {e}"),
                     }
                 }
             }
@@ -1812,7 +1812,7 @@ fn clipboard_stream() -> impl iced::futures::Stream<Item = Message> {
         let watcher = match copycopy_platform::start(backend.as_deref()) {
             Ok(w) => w,
             Err(e) => {
-                eprintln!("capture indisponible : {e}");
+                eprintln!("capture unavailable: {e}");
                 return;
             }
         };
@@ -1828,7 +1828,7 @@ fn clipboard_stream() -> impl iced::futures::Stream<Item = Message> {
                     }
                 }
             })
-            .expect("thread pont");
+            .expect("bridge thread");
 
         while let Some(capture) = rx.next().await {
             if output.send(Message::Captured(capture)).await.is_err() {
@@ -1856,7 +1856,7 @@ fn wake_stream() -> impl iced::futures::Stream<Item = Message> {
                     }
                 }
             })
-            .expect("thread réveil");
+            .expect("wake thread");
 
         while let Some(wake) = arx.next().await {
             if output.send(Message::Wake(wake)).await.is_err() {
@@ -1994,12 +1994,12 @@ fn headless(seconds: Option<u64>) {
     let watcher = match copycopy_platform::start(backend.as_deref()) {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("capture indisponible : {e}");
+            eprintln!("capture unavailable: {e}");
             return;
         }
     };
-    println!("capture active — backend : {}", watcher.kind.label());
-    println!("copiez quelque chose, Ctrl-C pour arrêter\n");
+    println!("capture running, backend: {}", watcher.kind.label());
+    println!("copy something, Ctrl-C to stop\n");
 
     let mut history = History::new(CAPACITY);
     let deadline = seconds.map(|s| Instant::now() + Duration::from_secs(s));
@@ -2020,7 +2020,7 @@ fn headless(seconds: Option<u64>) {
                     capture.source.clone()
                 };
                 let fresh = history.push(capture.event, capture.source);
-                let item = history.get(0).expect("entrée insérée");
+                let item = history.get(0).expect("entry just inserted");
                 println!(
                     "[{}] {:<5} {:<14} {}",
                     if fresh { "NEW" } else { "DUP" },
@@ -2033,7 +2033,7 @@ fn headless(seconds: Option<u64>) {
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
-    println!("\n{} entrées retenues", history.len());
+    println!("\n{} entries kept", history.len());
 }
 
 fn main() -> iced::Result {
@@ -2070,12 +2070,9 @@ fn main() -> iced::Result {
                 let mut config = Config::load();
                 config.autostart = on;
                 config.save();
-                println!(
-                    "démarrage automatique : {}",
-                    if on { "activé" } else { "désactivé" }
-                );
+                println!("autostart: {}", if on { "on" } else { "off" });
             }
-            Err(e) => eprintln!("démarrage automatique : {e}"),
+            Err(e) => eprintln!("autostart: {e}"),
         }
         return Ok(());
     }
@@ -2090,22 +2087,22 @@ fn main() -> iced::Result {
         Ok(ipc::Claim::AlreadyRunning) => {
             let command = if wants_quit { ipc::QUIT } else { ipc::SHOW };
             match ipc::send(command) {
-                Ok(reply) => println!("copycopy déjà lancé — {command} : {reply}"),
-                Err(e) => eprintln!("le résident ne répond pas : {e}"),
+                Ok(reply) => println!("copycopy already running, {command}: {reply}"),
+                Err(e) => eprintln!("the resident does not answer: {e}"),
             }
             return Ok(());
         }
         Err(e) => {
-            eprintln!("IPC indisponible ({e}) — `--show` ne fonctionnera pas");
+            eprintln!("IPC unavailable ({e}), `--show` will not work");
             None
         }
     };
     if wants_quit && listener.is_some() {
-        println!("aucun résident à arrêter");
+        println!("no resident to stop");
         return Ok(());
     }
     if wants_show {
-        println!("aucun résident : démarrage avec la fenêtre ouverte");
+        println!("no resident: starting with the window open");
     }
 
     let (wake_tx, wake_rx) = std::sync::mpsc::channel();

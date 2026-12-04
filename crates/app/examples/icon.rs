@@ -22,7 +22,7 @@ fn main() {
         return;
     };
     match image.save(&path) {
-        Ok(()) => println!("écrit : {path} ({size}×{size})"),
-        Err(e) => eprintln!("échec de l'écriture : {e}"),
+        Ok(()) => println!("written: {path} ({size}×{size})"),
+        Err(e) => eprintln!("write failed: {e}"),
     }
 }

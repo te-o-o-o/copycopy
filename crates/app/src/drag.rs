@@ -56,7 +56,7 @@ pub fn start(window: &dyn Window, paths: Vec<PathBuf>) -> bool {
         },
         drag::Options::default(),
     ) {
-        eprintln!("glisser-déposer : {e}");
+        eprintln!("drag and drop: {e}");
         return false;
     }
     dropped.load(Ordering::SeqCst)
@@ -92,8 +92,8 @@ pub fn start(window: &dyn Window, paths: Vec<PathBuf>) -> bool {
     }));
     match started {
         Ok(Ok(())) => {}
-        Ok(Err(e)) => eprintln!("glisser-déposer : {e}"),
-        Err(exception) => eprintln!("glisser-déposer : exception AppKit {exception:?}"),
+        Ok(Err(e)) => eprintln!("drag and drop: {e}"),
+        Err(exception) => eprintln!("drag and drop: AppKit exception {exception:?}"),
     }
     false
 }

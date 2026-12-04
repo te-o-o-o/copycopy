@@ -56,5 +56,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!("wl_globals : sonde Wayland, sans objet sur ce système");
+    eprintln!("wl_globals: a Wayland probe, nothing to do on this system");
 }

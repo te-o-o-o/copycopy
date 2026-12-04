@@ -40,7 +40,7 @@ fn main() {
     let watcher = match copycopy_platform::start(backend.as_deref()) {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("capture indisponible : {e}");
+            eprintln!("capture unavailable: {e}");
             return;
         }
     };
@@ -51,9 +51,9 @@ fn main() {
     // watcher is listening and there is nothing to recognise.
     std::thread::sleep(Duration::from_millis(500));
     match setter.set(&payload) {
-        Ok(()) => println!("écrit dans le presse-papier, écoute {secs} s\n"),
+        Ok(()) => println!("written to the clipboard, listening for {secs} s\n"),
         Err(e) => {
-            eprintln!("échec de l'écriture : {e}");
+            eprintln!("write failed: {e}");
             return;
         }
     }
@@ -72,21 +72,21 @@ fn main() {
         }
         println!(
             "{} {:?}",
-            if echo { "[ÉCHO ]" } else { "[NOUVEL]" },
+            if echo { "[ECHO ]" } else { "[NEW  ]" },
             summarise(&capture.event)
         );
     }
 
-    println!("\n{seen} capture(s), dont {missed} non reconnue(s) comme la nôtre");
+    println!("\n{seen} capture(s), {missed} not recognised as our own");
     if seen == 0 {
-        println!("aucune capture : le backend n'a pas vu notre propre écriture");
+        println!("no capture: the backend did not see our own write");
     }
 }
 
 fn summarise(event: &copycopy_core::ClipEvent) -> String {
     match event {
         copycopy_core::ClipEvent::Text(t) => {
-            format!("texte {} caractères", t.chars().count())
+            format!("text, {} characters", t.chars().count())
         }
         copycopy_core::ClipEvent::Image { png, size } => {
             format!("image {size:?}, {} octets PNG", png.len())
