@@ -181,11 +181,11 @@ fn run(conn: RustConnection, window: u32, atoms: Atoms, tx: Sender<Capture>) {
                     })
                     .is_err()
                 {
-                    return; // L'UI est partie.
+                    return; // The UI is gone.
                 }
             }
             Ok(None) => {}
-            Err(e) => eprintln!("lecture du presse-papier : {e}"),
+            Err(e) => eprintln!("reading the clipboard: {e}"),
         }
         queue.extend(reader.deferred.drain(..));
     }
@@ -331,7 +331,7 @@ impl Reader {
                 break;
             }
             if out.len() + chunk.len() > MAX_BYTES {
-                return Err(format!("contenu > {} Mio, ignoré", MAX_BYTES / 1048576));
+                return Err(format!("content > {} MiB, ignored", MAX_BYTES / 1048576));
             }
             out.extend_from_slice(&chunk);
         }
@@ -358,7 +358,7 @@ impl Reader {
             offset += (reply.value.len() / 4) as u32;
             out.extend_from_slice(&reply.value);
             if out.len() > MAX_BYTES {
-                return Err(format!("contenu > {} Mio, ignoré", MAX_BYTES / 1048576));
+                return Err(format!("content > {} MiB, ignored", MAX_BYTES / 1048576));
             }
             if !more || reply.value.is_empty() {
                 break;
@@ -395,7 +395,7 @@ impl Reader {
                 }
             }
             if Instant::now() >= deadline {
-                return Err("pas de réponse du propriétaire de la sélection".into());
+                return Err("no answer from the selection owner".into());
             }
             std::thread::sleep(Duration::from_millis(2));
         }

@@ -62,16 +62,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let owner = conn.get_selection_owner(clipboard)?.reply()?.owner;
     if owner == x11rb::NONE {
-        println!("personne ne possède CLIPBOARD — rien n'a été copié");
+        println!("nobody owns CLIPBOARD: nothing was copied");
         return Ok(());
     }
-    println!("propriétaire : fenêtre 0x{owner:x}\n");
+    println!("owner: window 0x{owner:x}\n");
 
     let raw = read(&conn, window, clipboard, dest, incr, targets_atom)?;
     let (_, bytes) = match raw {
         Some(v) => v,
         None => {
-            println!("le propriétaire ne répond pas à TARGETS");
+            println!("the owner does not answer TARGETS");
             return Ok(());
         }
     };
@@ -82,14 +82,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|c| u32::from_ne_bytes(*c))
         .collect();
 
-    println!("{} format(s) annoncé(s) :\n", targets.len());
+    println!("{} format(s) offered:\n", targets.len());
     for target in targets {
         let name = conn
             .get_atom_name(target)
             .ok()
             .and_then(|c| c.reply().ok())
             .map(|r| String::from_utf8_lossy(&r.name).into_owned())
-            .unwrap_or_else(|| format!("atome {target}"));
+            .unwrap_or_else(|| format!("atom {target}"));
 
         // TARGETS itself, and the pure metadata formats, are not content.
         if matches!(
@@ -102,20 +102,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let started = Instant::now();
         let verdict = match read(&conn, window, clipboard, dest, incr, target) {
-            Ok(Some((_, data))) if data.is_empty() => "vide".to_string(),
+            Ok(Some((_, data))) if data.is_empty() => "empty".to_string(),
             Ok(Some((_, data))) => {
                 let decoded = if name.starts_with("image/") {
                     match image::load_from_memory(&data) {
-                        Ok(img) => format!(", décodée {}×{}", img.width(), img.height()),
-                        Err(e) => format!(", NON DÉCODABLE ({e})"),
+                        Ok(img) => format!(", decoded {}×{}", img.width(), img.height()),
+                        Err(e) => format!(", NOT DECODABLE ({e})"),
                     }
                 } else {
                     String::new()
                 };
-                format!("{} octets{}", data.len(), decoded)
+                format!("{} bytes{}", data.len(), decoded)
             }
-            Ok(None) => "REFUSÉ par le propriétaire".to_string(),
-            Err(e) => format!("ÉCHEC : {e}"),
+            Ok(None) => "REFUSED by the owner".to_string(),
+            Err(e) => format!("FAILED: {e}"),
         };
         println!(
             "  {name:<28} {verdict}  [{} ms]",
@@ -124,9 +124,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!(
-        "\nRappel : le backend essaie image/png, image/bmp, image/jpeg, image/tiff\n\
-         dans cet ordre, puis text/uri-list, puis le texte. Si un format image est\n\
-         annoncé mais qu'aucun ne se lit, la copie entière est abandonnée."
+        "\nReminder: the backend tries image/png, image/bmp, image/jpeg, image/tiff\n\
+         in that order, then text/uri-list, then text. If an image format is\n\
+         offered but none can be read, the whole copy is dropped."
     );
     Ok(())
 }
@@ -157,7 +157,7 @@ fn read(
             break n.property;
         }
         if Instant::now() >= deadline {
-            return Err("pas de réponse du propriétaire".into());
+            return Err("no answer from the owner".into());
         }
         std::thread::sleep(Duration::from_millis(5));
     };
@@ -226,5 +226,5 @@ fn read_property(
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!("targets : lecteur du presse-papier X11, sans objet sur ce système");
+    eprintln!("targets: an X11 clipboard reader, nothing to do on this system");
 }

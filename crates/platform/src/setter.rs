@@ -13,7 +13,7 @@ impl Setter {
         let inner = match arboard::Clipboard::new() {
             Ok(c) => Some(c),
             Err(e) => {
-                eprintln!("presse-papier inaccessible en écriture : {e}");
+                eprintln!("clipboard not writable: {e}");
                 None
             }
         };
@@ -24,7 +24,7 @@ impl Setter {
     }
 
     pub fn set(&mut self, payload: &Payload) -> Result<(), String> {
-        let clip = self.inner.as_mut().ok_or("presse-papier indisponible")?;
+        let clip = self.inner.as_mut().ok_or("clipboard unavailable")?;
         match payload {
             Payload::Text(t) => {
                 clip.set_text(t.clone()).map_err(|e| e.to_string())?;
