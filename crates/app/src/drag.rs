@@ -134,6 +134,50 @@ mod appkit {
     }
 }
 
+/// Moves the window with the pointer, from a press on the header.
+///
+/// winit's `drag_window` hands AppKit `NSApp.currentEvent`, but iced runs the
+/// task later, outside the mouse-down's dispatch. After the window has been
+/// hidden by Escape and shown again, activation events land in between, the
+/// "current" event is no longer the press, and AppKit anchors the drag on a
+/// bogus point: the window's corner jumps under the pointer. So the press is
+/// rebuilt here from where the pointer really is.
+#[cfg(target_os = "macos")]
+pub fn move_window(window: &dyn Window) {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSView};
+    use objc2_foundation::MainThreadMarker;
+
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    // SAFETY: `window::run` calls this on the main thread, with the window alive.
+    let view = unsafe { &*(handle.ns_view.as_ptr() as *const NSView) };
+    let (Some(ns_window), Some(mtm)) = (view.window(), MainThreadMarker::new()) else {
+        return;
+    };
+    let time = NSApplication::sharedApplication(mtm)
+        .currentEvent()
+        .map_or(0.0, |e| e.timestamp());
+    let press = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        NSEventType::LeftMouseDown,
+        ns_window.convertPointFromScreen(NSEvent::mouseLocation()),
+        NSEventModifierFlags::empty(),
+        time,
+        ns_window.windowNumber(),
+        None,
+        0,
+        1,
+        1.0,
+    );
+    if let Some(press) = press {
+        ns_window.performWindowDragWithEvent(&press);
+    }
+}
+
 /// Whether a screen point still falls inside our own window — queried fresh
 /// at drop time rather than cached, since the window can itself be dragged
 /// or resized during the gesture. The raw `HWND`, not `window`, is what
