@@ -47,38 +47,50 @@ fn run(tx: Sender<Capture>) {
 
     loop {
         std::thread::sleep(INTERVAL);
-
-        // Read who is in front *before* looking at the clipboard, and at every
-        // tick rather than only when something was copied: the answer then
-        // predates the copy instead of following it, which is the difference
-        // between naming the application that copied and naming the one the
-        // user switched to afterwards.
-        front.observe();
-
-        let change = pasteboard.changeCount();
-        if change == last_change {
-            continue;
-        }
-        last_change = change;
-
-        if is_secret(&pasteboard) {
-            continue;
-        }
-        let Some(event) = read(&pasteboard) else {
-            continue;
-        };
-        let (source, icon) = front.source();
-        if tx
-            .send(Capture {
-                event,
-                source,
-                icon,
-            })
-            .is_err()
-        {
-            return; // L'UI est partie.
+        // AppKit hands back autoreleased objects — every `types`, `dataForType`
+        // (a copied picture: megabytes), `frontmostApplication` — and a thread
+        // of our own has no autorelease pool unless it makes one: nothing was
+        // ever freed. 908 MB after two hours, 350 live `NSData`, 902 live
+        // `NSRunningApplication`. One pool per tick drains them.
+        if !objc2::rc::autoreleasepool(|_| tick(&tx, &pasteboard, &mut last_change, &mut front)) {
+            return; // The UI is gone.
         }
     }
+}
+
+/// One look at the clipboard. `false` once the UI has gone away.
+fn tick(
+    tx: &Sender<Capture>,
+    pasteboard: &NSPasteboard,
+    last_change: &mut isize,
+    front: &mut Frontmost,
+) -> bool {
+    // Read who is in front *before* looking at the clipboard, and at every
+    // tick rather than only when something was copied: the answer then
+    // predates the copy instead of following it, which is the difference
+    // between naming the application that copied and naming the one the
+    // user switched to afterwards.
+    front.observe();
+
+    let change = pasteboard.changeCount();
+    if change == *last_change {
+        return true;
+    }
+    *last_change = change;
+
+    if is_secret(pasteboard) {
+        return true;
+    }
+    let Some(event) = read(pasteboard) else {
+        return true;
+    };
+    let (source, icon) = front.source();
+    tx.send(Capture {
+        event,
+        source,
+        icon,
+    })
+    .is_ok()
 }
 
 fn is_secret(pasteboard: &NSPasteboard) -> bool {
@@ -92,8 +104,9 @@ fn is_secret(pasteboard: &NSPasteboard) -> bool {
 }
 
 /// The same check from outside this backend, for the polling fallback.
+/// Its own pool: the polling thread has none either (see `run`).
 pub(crate) fn pasteboard_is_secret() -> bool {
-    is_secret(&NSPasteboard::generalPasteboard())
+    objc2::rc::autoreleasepool(|_| is_secret(&NSPasteboard::generalPasteboard()))
 }
 
 fn read(pasteboard: &NSPasteboard) -> Option<ClipEvent> {
