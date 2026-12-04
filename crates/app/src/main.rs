@@ -34,6 +34,7 @@ mod ipc;
 mod locale;
 mod mark;
 mod theme;
+mod update;
 mod view;
 
 use std::sync::Mutex;
@@ -189,6 +190,10 @@ pub struct State {
     /// when the panel only reads. Dropped on Esc, on another selection and on
     /// the next open: the original entry is never changed.
     pub editing: Option<iced::widget::text_editor::Content>,
+    /// A newer release, once a check found one.
+    pub update: Option<String>,
+    /// Set while that release downloads and is checked, before the swap.
+    pub updating: bool,
     /// An edited text that was copied, with its source, stored as a new entry
     /// once the window is gone (`bump_copied`) so it lands above the original.
     edited: Option<(String, String)>,
@@ -466,6 +471,14 @@ pub enum Message {
     /// launch can be done now.
     Launched,
     WindowEvent(window::Id, window::Event),
+    /// Ask GitHub for the latest release: at launch, then once a day.
+    CheckUpdate,
+    /// What it answered; `None` when it could not be asked.
+    UpdateChecked(Option<String>),
+    SetCheckUpdates(bool),
+    /// Install the release found (macOS), or open its page (elsewhere).
+    InstallUpdate,
+    UpdateInstalled(Result<(), String>),
     Shot,
     Screenshotted(iced::window::Screenshot),
 }
@@ -1351,6 +1364,8 @@ fn boot() -> (State, Task<Message>) {
         // focus.
         close_on_blur: args.screenshot.is_none(),
         editing: None,
+        update: None,
+        updating: false,
         edited: None,
         shot_path: args.screenshot,
         shot_after: Duration::from_secs(args.seconds),
@@ -1370,6 +1385,10 @@ fn boot() -> (State, Task<Message>) {
     // before AppKit has finished launching, and finishing launching puts the
     // default icon back over ours. A task only runs once the loop does.
     let mut tasks = vec![Task::done(Message::Launched)];
+    // Not from the demo or a screenshot run: those are the workbench.
+    if !args.demo && state.shot_path.is_none() {
+        tasks.push(Task::done(Message::CheckUpdate));
+    }
     if args.open {
         tasks.push(state.open_window(true));
     }
@@ -1621,6 +1640,62 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             ipc::QUIT => state.quit(),
             _ => Task::none(),
         },
+        Message::CheckUpdate if state.config.check_updates && !state.updating => {
+            Task::perform(blocking(update::latest), |v| {
+                Message::UpdateChecked(v.flatten())
+            })
+        }
+        Message::CheckUpdate => Task::none(),
+        Message::UpdateChecked(latest) => {
+            match &latest {
+                Some(v) => println!("update: latest release {v}"),
+                None => eprintln!("update: could not check"),
+            }
+            // A failed check keeps what an earlier one found.
+            if let Some(v) = latest {
+                state.update = update::is_newer(&v, env!("CARGO_PKG_VERSION")).then_some(v);
+            }
+            Task::none()
+        }
+        Message::SetCheckUpdates(on) => {
+            state.config.check_updates = on;
+            state.config.save();
+            if on {
+                Task::done(Message::CheckUpdate)
+            } else {
+                state.update = None;
+                Task::none()
+            }
+        }
+        Message::InstallUpdate => {
+            let Some(version) = state.update.clone() else {
+                return Task::none();
+            };
+            if !update::installable() {
+                let page = format!("{}/tag/v{version}", update::RELEASES);
+                if let Err(e) = open::that_detached(&page) {
+                    eprintln!("could not open {page}: {e}");
+                }
+                return Task::none();
+            }
+            state.updating = true;
+            Task::perform(blocking(move || update::install(&version)), |r| {
+                Message::UpdateInstalled(r.unwrap_or_else(|| Err("the update stopped".into())))
+            })
+        }
+        Message::UpdateInstalled(Ok(())) => {
+            println!("update: installed, restarting");
+            state.quit()
+        }
+        Message::UpdateInstalled(Err(e)) => {
+            eprintln!("update: {e}");
+            state.updating = false;
+            let what = state
+                .locale()
+                .tr("mise à jour impossible : ", "could not update: ");
+            state.flash(format!("{what}{e}"));
+            Task::none()
+        }
         Message::Launched => {
             #[cfg(target_os = "macos")]
             icon::set_dock();
@@ -1866,6 +1941,21 @@ fn wake_stream() -> impl iced::futures::Stream<Item = Message> {
     })
 }
 
+/// How often a running resident asks for a new release.
+const UPDATE_EVERY: Duration = Duration::from_secs(24 * 3600);
+
+/// Runs a blocking call on its own thread, for `Task::perform`: the update
+/// check and download wait on `curl`, and must not stall the event loop.
+fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> impl std::future::Future<Output = Option<T>> {
+    let (tx, rx) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    async { rx.await.ok() }
+}
+
 fn subscription(state: &State) -> Subscription<Message> {
     let mut subs = vec![
         // `keyboard::listen()` only sees events the widgets ignored. The
@@ -1886,6 +1976,9 @@ fn subscription(state: &State) -> Subscription<Message> {
         // Fires once: the subscription disappears with `copied` when the
         // window closes.
         subs.push(iced::time::every(COPY_FLASH).map(|_| Message::FinishCopy));
+    }
+    if state.config.check_updates && state.update.is_none() {
+        subs.push(iced::time::every(UPDATE_EVERY).map(|_| Message::CheckUpdate));
     }
     if state.shot_path.is_some() && !state.shot_done {
         subs.push(iced::time::every(Duration::from_millis(300)).map(|_| Message::Shot));
