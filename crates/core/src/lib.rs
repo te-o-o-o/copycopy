@@ -169,10 +169,9 @@ impl History {
             ClipEvent::Files(paths) => {
                 let preview = match paths.split_first() {
                     Some((first, [])) => first.display().to_string(),
-                    Some((first, rest)) => {
-                        format!("{} (+{} autres)", first.display(), rest.len())
-                    }
-                    None => "aucun fichier".to_string(),
+                    // No word: core knows no language, and the list shows this as is.
+                    Some((first, rest)) => format!("{} +{}", first.display(), rest.len()),
+                    None => String::new(),
                 };
                 (Kind::Files, preview, Payload::Files(paths))
             }
