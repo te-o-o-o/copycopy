@@ -70,11 +70,13 @@ CI » veut seulement dire que ça compile.
 - **GNOME sous Wayland** ne laisse aucune application en arrière-plan lire le
   presse-papier. KDE, Sway, Hyprland et COSMIC le permettent. C'est une limite
   de la plateforme, pas un bug.
-- **macOS redemande l'autorisation Accessibilité** après chaque nouveau build
-  non signé, pour le collage automatique.
-- **Les binaires ne sont pas signés.** Windows affiche un avertissement
-  SmartScreen, et macOS demande `xattr -dr com.apple.quarantine` au premier
-  lancement.
+- **Signature** : la version macOS est signée avec une identité auto-signée
+  ([macseal-builder](https://github.com/te-o-o-o/macseal-builder)), la même
+  pour chaque version, donc l'autorisation Accessibilité du collage
+  automatique survit aux mises à jour. Un `cargo build` local porte une
+  signature ad hoc et la perd à chaque build. Rien n'est signé par Apple ni
+  Microsoft : Windows affiche un avertissement SmartScreen, et macOS demande
+  `xattr -dr com.apple.quarantine` au premier lancement.
 - **Sous WSL**, le raccourci global ne peut pas être déclenché depuis les
   applications Windows. Utilisez le build Windows natif.
 

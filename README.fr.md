@@ -75,11 +75,13 @@ Prenez le paquet de votre système dans les [releases](../../releases) :
 | Windows | `copycopy-windows-x86_64.exe`, ou `…-portable.zip` |
 | Linux | `copycopy-linux-x86_64.AppImage`, ou le `.deb` |
 
-Rien n'est signé, donc le premier lancement affiche un avertissement :
+Ni Apple ni Microsoft ne signent les binaires, donc le premier lancement
+affiche un avertissement :
 
 - **macOS** : `xattr -dr com.apple.quarantine /Applications/copycopy.app`, ou
   tenter une fois, puis *Réglages Système → Confidentialité et sécurité →
-  Ouvrir quand même*.
+  Ouvrir quand même*. L'app porte sa propre signature, stable : l'autorisation
+  Accessibilité survit aux mises à jour.
 - **Windows** : *Informations complémentaires* → *Exécuter quand même*.
 
 Ou compilez depuis les sources. Une toolchain Rust suffit :
