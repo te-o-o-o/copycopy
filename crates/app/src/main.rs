@@ -1637,6 +1637,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             ])
         }
         Message::DragWindow => match state.window {
+            #[cfg(target_os = "macos")]
+            Some(id) => window::run(id, drag::move_window).discard(),
+            #[cfg(not(target_os = "macos"))]
             Some(id) => window::drag(id),
             None => Task::none(),
         },
