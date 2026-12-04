@@ -71,10 +71,12 @@ Grab the package for your system from the [releases](../../releases):
 | Windows | `copycopy-windows-x86_64.exe`, or `…-portable.zip` |
 | Linux | `copycopy-linux-x86_64.AppImage`, or the `.deb` |
 
-Nothing is signed, so the first launch gets a warning:
+No Apple or Microsoft signature, so the first launch gets a warning:
 
 - **macOS**: `xattr -dr com.apple.quarantine /Applications/copycopy.app`, or
-  try once, then *System Settings → Privacy & Security → Open Anyway*.
+  try once, then *System Settings → Privacy & Security → Open Anyway*. The
+  app carries its own stable signature, so the Accessibility grant survives
+  updates.
 - **Windows**: *More info* → *Run anyway*.
 
 Or build from source. A Rust toolchain is all it takes:

@@ -66,10 +66,12 @@ compiles.
 
 - **GNOME on Wayland** lets no background application read the clipboard.
   KDE, Sway, Hyprland and COSMIC do. This is a platform limit, not a bug.
-- **macOS asks again for Accessibility** after every new unsigned build, for
-  auto-paste.
-- **The binaries are not signed.** Windows shows a SmartScreen warning and
-  macOS needs `xattr -dr com.apple.quarantine` on first launch.
+- **Signing**: the macOS release is signed with a self-signed identity
+  ([macseal-builder](https://github.com/te-o-o-o/macseal-builder)), the same
+  for every version, so the Accessibility grant auto-paste needs survives
+  updates. A local `cargo build` is ad-hoc signed and loses it at each build.
+  Nothing is signed by Apple or Microsoft: Windows shows a SmartScreen warning
+  and macOS needs `xattr -dr com.apple.quarantine` on first launch.
 - **Under WSL**, the global shortcut cannot be pressed from Windows
   applications. Use the native Windows build.
 
