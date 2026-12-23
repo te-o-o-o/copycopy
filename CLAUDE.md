@@ -20,7 +20,7 @@ That split was tested for real: when the toolkit changed from egui to iced,
 cargo check --workspace                    # in a loop while writing
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt
-cargo test --workspace                     # 72 tests
+cargo test --workspace                     # 74 tests
 cargo build --release -p copycopy          # → target/release/copycopy
 ```
 
@@ -38,10 +38,9 @@ versioned.
 
 ## Conventions
 
-- **English everywhere**: code, comments, commit messages, documentation. Each
-  document has a French translation beside it — `README.fr.md` next to
-  `README.md`, `docs/notes.fr.md` next to `docs/notes.md`; keep each pair in
-  sync when either side changes.
+- **English everywhere**: code, comments, logs, commit messages, documentation.
+  No French twins of the documents. French lives only in the interface, through
+  `l.tr(…)`, and in test data that checks accents on purpose.
 - **`README.md` stays short**: what the program is, how to install it, where it
   runs.
 - **`docs/notes.md` is for people, and stays short too**: how it works, where it
