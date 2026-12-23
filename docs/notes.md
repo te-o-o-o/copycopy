@@ -3,8 +3,6 @@
 The short presentation is in the [README](../README.md). This page explains
 how the program is built, where it runs, and what it cannot do.
 
-*Une version française est disponible dans [notes.fr.md](notes.fr.md).*
-
 ## The idea
 
 copycopy is a **resident process**: it captures the clipboard all the time and

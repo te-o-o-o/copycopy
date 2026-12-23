@@ -242,24 +242,24 @@ jobs:
         run: |
           ls -l dist
           cat > notes.md <<'EOF'
-          ## Installation
+          ## Install
 
-          | Système | Fichier |
+          | System | File |
           |---|---|
-          | Windows | `copycopy-windows-x86_64.exe` (installeur) ou `…-portable.zip` |
-          | Linux | `copycopy-linux-x86_64.AppImage` (`chmod +x`, puis lancer) ou le `.deb` |
-          | macOS | `copycopy-macos-universal.dmg` |
+          | Windows | `copycopy-windows-x86_64.exe` (installer) or `…-portable.zip` |
+          | Linux | `copycopy-linux-x86_64.AppImage` (`chmod +x`, then run it) or the `.deb` |
+          | macOS | `copycopy-macos-universal.dmg` (the `.zip` is what the in-app updater downloads) |
 
-          **Windows** n'est pas signé et affiche un écran SmartScreen :
-          « Informations complémentaires » → « Exécuter quand même ».
+          **Windows** is not signed and shows a SmartScreen warning:
+          *More info* → *Run anyway*.
 
-          **macOS** est signé, mais pas par Apple : le premier lancement est
-          bloqué. *Réglages Système → Confidentialité et sécurité → Ouvrir
-          quand même*, ou `xattr -dr com.apple.quarantine /Applications/copycopy.app`.
-          Chaque version porte la même signature, donc l'autorisation
-          Accessibilité (collage automatique) survit aux mises à jour. En
-          venant de 0.7.0 ou avant, retirez copycopy de la liste Accessibilité
-          et autorisez-le une dernière fois.
+          **macOS** is signed, but not by Apple, so the first launch is
+          blocked: *System Settings → Privacy & Security → Open Anyway*, or
+          `xattr -dr com.apple.quarantine /Applications/copycopy.app`.
+          Every release carries the same signature, so the Accessibility
+          grant (auto-paste) survives updates. Coming from 0.7.0 or earlier,
+          remove copycopy from the Accessibility list and grant it one last
+          time.
           EOF
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \

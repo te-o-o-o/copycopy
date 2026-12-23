@@ -13,8 +13,7 @@
   <a href="#use">Use</a> ·
   <a href="#where-it-runs">Where it runs</a> ·
   <a href="#themes">Themes</a> ·
-  <a href="docs/notes.md">Notes</a> ·
-  <a href="README.fr.md">Français</a>
+  <a href="docs/notes.md">Notes</a>
 </p>
 
 <table align="center">
