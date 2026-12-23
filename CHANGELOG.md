@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.8.0 (2026-12-23)
+
+### Added
+
+- copycopy tells you when a new version is out: the gear lights up and the
+  settings name it. On macOS, *Install* downloads it, checks that it carries
+  the same signature as the copy you run, and restarts into it. Windows and
+  Linux open the release page. It is the one request copycopy makes, once a
+  day, and a switch in the settings turns it off.
+- The preview highlights what will be masked on paste, and counts it.
+
+### Changed
+
+- macOS releases are signed, always with the same key, so the Accessibility
+  grant auto-paste needs survives updates. Coming from 0.7.0, remove copycopy
+  from the Accessibility list and grant it one last time. The first launch
+  still needs *Open Anyway*: the signature is not Apple's.
+- A copy of several files shows `first.txt +2` in the list, with no French
+  word in an English interface.
+
+### Fixed
+
+- macOS: memory no longer grows with every copied picture. A resident could
+  reach 900 MB in two hours.
+- macOS: dragging the window after closing it with Escape no longer makes it
+  jump to put its corner under the pointer.
+- The old selection fades out instead of sliding to the new one.
+
 ## 0.7.0 (2026-11-23)
 
 ### Added
