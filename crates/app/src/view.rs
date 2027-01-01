@@ -376,7 +376,9 @@ fn list(state: &State, p: Palette) -> Element<'_, Message> {
         rows = rows.push(Space::new().height(Length::Fixed(after as f32 * t::ROW_H)));
     }
 
-    scrollable(rows)
+    // The scrollbar floats over the content: without this lane it crosses the
+    // end of the selected row.
+    scrollable(container(rows).padding(Padding::ZERO.right(8)))
         .id(SCROLL_ID)
         .height(Length::Fill)
         .direction(thin_scrollbar())
