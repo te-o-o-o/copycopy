@@ -16,6 +16,7 @@
 - The window closes as soon as an entry is copied.
 - The list and the preview show a text as it will be pasted, `[email]` and
   `[secret]` included. Showing or masking them is one button under the preview.
+- The logo has new colours: a coral "c" and a blue "c" on a pale sky tile.
 - The settings are in four sections.
 - The six themes have new colours. They are picked in the settings only: the
   moon/sun icon is gone, and so is the closing cross. Escape or a click outside

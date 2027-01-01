@@ -102,23 +102,23 @@ impl canvas::Program<Message> for LogoMark {
 
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let side = bounds.width.min(bounds.height);
-        let rgb = |[r, g, b]: [u8; 3], a: f32| Color::from_rgba8(r, g, b, a);
+        let rgb = |[r, g, b]: [u8; 3]| Color::from_rgb8(r, g, b);
 
         let tile = Path::rounded_rectangle(
             Point::ORIGIN,
             Size::new(side, side),
             (side * mark::CORNER).into(),
         );
-        frame.fill(&tile, rgb(mark::TILE, 1.0));
+        frame.fill(&tile, rgb(mark::TILE));
         frame.stroke(
             &tile,
             Stroke::default().with_color(self.rim).with_width(1.0),
         );
 
         // Each arc open on the right: it runs clockwise from 45° below the
-        // horizontal, round the left, to 45° above it. Back to front, faded
+        // horizontal, round the left, to 45° above it. Back to front, pale
         // copies first.
-        for ((cx, cy), ink, opacity) in mark::ARCS {
+        for ((cx, cy), ink) in mark::ARCS {
             let c = Path::new(|b| {
                 b.arc(canvas::path::Arc {
                     center: Point::new(side * cx, side * cy),
@@ -128,7 +128,7 @@ impl canvas::Program<Message> for LogoMark {
                 });
             });
             let stroke = Stroke::default()
-                .with_color(rgb(ink, opacity))
+                .with_color(rgb(ink))
                 .with_width(side * 2.0 * mark::HALF_STROKE)
                 .with_line_cap(LineCap::Round);
             frame.stroke(&c, stroke);
