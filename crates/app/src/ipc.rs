@@ -15,17 +15,27 @@ use interprocess::local_socket::{
     prelude::*, GenericFilePath, GenericNamespaced, ListenerOptions, Stream,
 };
 
-const SOCKET: &str = "copycopy.sock";
+/// The demo has its own name, as it has its own database: it runs beside the
+/// real resident instead of asking it to open. So does its screenshot, which
+/// would otherwise only show the demo already open.
+fn socket() -> &'static str {
+    let has = |flag| std::env::args().any(|a| a == flag);
+    match (has("--demo"), has("--screenshot")) {
+        (true, true) => "copycopy-shot.sock",
+        (true, false) => "copycopy-demo.sock",
+        _ => "copycopy.sock",
+    }
+}
 
 pub const SHOW: &str = "show";
 pub const QUIT: &str = "quit";
 
 fn name() -> io::Result<interprocess::local_socket::Name<'static>> {
     if GenericNamespaced::is_supported() {
-        SOCKET.to_ns_name::<GenericNamespaced>()
+        socket().to_ns_name::<GenericNamespaced>()
     } else {
         let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
-        let path = format!("{dir}/{SOCKET}");
+        let path = format!("{dir}/{}", socket());
         // Deliberate leak: the Name must live as long as the socket.
         Box::leak(path.into_boxed_str()).to_fs_name::<GenericFilePath>()
     }
