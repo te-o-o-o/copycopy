@@ -187,7 +187,7 @@ fn run(conn: RustConnection, window: u32, atoms: Atoms, tx: Sender<Capture>) {
             Ok(None) => {}
             Err(e) => eprintln!("reading the clipboard: {e}"),
         }
-        queue.extend(reader.deferred.drain(..));
+        queue.append(&mut reader.deferred);
     }
 }
 
