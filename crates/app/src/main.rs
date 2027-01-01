@@ -1477,16 +1477,6 @@ fn boot() -> (State, Task<Message>) {
     );
     println!("`copycopy --show` opens the window, `--quit` stops the resident\n");
 
-    let loaded = fonts::extra();
-    println!(
-        "fonts: system{}",
-        if loaded.paths.is_empty() {
-            String::new()
-        } else {
-            format!(" + {} fallback file(s)", loaded.paths.len())
-        }
-    );
-
     // `--demo` gets its own database rather than bypassing persistence: the
     // point of the demo is to exercise the real behaviour — pinning, restart,
     // search — without pouring sample data into the real history.
@@ -2373,7 +2363,11 @@ fn main() -> iced::Result {
     for font in fonts::GEIST {
         app = app.font(font);
     }
-    for font in fonts::extra().bytes {
+    let extra = fonts::extra();
+    if !extra.is_empty() {
+        println!("fonts: {} fallback file(s)", extra.len());
+    }
+    for font in extra {
         app = app.font(font);
     }
     let result = app.run();

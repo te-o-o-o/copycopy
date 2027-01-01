@@ -208,8 +208,7 @@ fn look(state: &State, p: Palette) -> Element<'_, Message> {
     column![
         title(l.tr("Thème", "Theme"), p),
         Space::new().height(6.0),
-        // The thumbnails' own margin sticks out, so they line up with the text.
-        container(grid).padding(Padding::ZERO),
+        grid,
         Space::new().height(14.0),
         row![
             text(l.tr("Langue", "Language")).size(14.0).color(p.bright),

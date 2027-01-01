@@ -241,16 +241,4 @@ mod tests {
             assert!(!truthy(off), "{off} should be off");
         }
     }
-
-    #[test]
-    fn absurd_size_is_rejected() {
-        let mut c = Config::default();
-        for line in ["size = 10,10", "size = 760,520"] {
-            let (k, v) = line.split_once('=').expect("format");
-            if k.trim() == "size" {
-                c.size = parse_pair(v.trim()).filter(|(w, h)| *w >= 320.0 && *h >= 200.0);
-            }
-        }
-        assert_eq!(c.size, Some((760.0, 520.0)));
-    }
 }

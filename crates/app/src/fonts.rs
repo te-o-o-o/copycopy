@@ -26,19 +26,6 @@ const EXTRA: &[&str] = &[
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
 ];
 
-pub struct Loaded {
-    pub bytes: Vec<Vec<u8>>,
-    pub paths: Vec<&'static str>,
-}
-
-pub fn extra() -> Loaded {
-    let mut bytes = Vec::new();
-    let mut paths = Vec::new();
-    for path in EXTRA {
-        if let Ok(data) = std::fs::read(path) {
-            bytes.push(data);
-            paths.push(*path);
-        }
-    }
-    Loaded { bytes, paths }
+pub fn extra() -> Vec<Vec<u8>> {
+    EXTRA.iter().filter_map(|p| std::fs::read(p).ok()).collect()
 }
