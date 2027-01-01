@@ -20,7 +20,7 @@ That split was tested for real: when the toolkit changed from egui to iced,
 cargo check --workspace                    # in a loop while writing
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt
-cargo test --workspace                     # 74 tests
+cargo test --workspace                     # the whole suite
 cargo build --release -p copycopy          # → target/release/copycopy
 ```
 
@@ -28,6 +28,7 @@ cargo build --release -p copycopy          # → target/release/copycopy
 stack feels it.
 
 ```bash
+scripts/try.sh                                    # this checkout, beside the installed copy
 ./target/release/copycopy --demo --open           # window with sample data
 ./target/release/copycopy --headless --for 20     # console capture, no UI
 ./target/release/copycopy --screenshot out.png --for 10
@@ -86,7 +87,10 @@ Each of these cost real debugging time. Re-introducing them is a regression.
    changes or a capture arrives — never inside `view()`. That is what holds
    100,000 entries at 59 fps.
 
-## Known defect — still open
+## Known defect — gone with the line it was in
+
+The calm redesign removed that second line from the rows, so this can no longer
+be seen. Kept for whoever stacks two texts in a row again.
 
 The "source · age" line of a row sometimes fails to draw. It was declared fixed
 after six consecutive passes of one scenario; that was premature — the scenario

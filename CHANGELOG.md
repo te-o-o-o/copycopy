@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The first six rows carry a number: press it in the empty search to copy that
+  row.
+- A deletion can be undone for six seconds, or until the window closes.
+- Links show their site first, with a button to open them.
+
+### Changed
+
+- A new, calmer window: a small menu with the preview beside it. It opens at a
+  new, smaller size; the one you had set is not carried over.
+- The window closes as soon as an entry is copied.
+- The list and the preview show a text as it will be pasted, `[email]` and
+  `[secret]` included. Showing or masking them is one button under the preview.
+- The settings are in four sections.
+- The six themes have new colours. They are picked in the settings only: the
+  moon/sun icon is gone, and so is the closing cross. Escape or a click outside
+  closes the window.
+
 ## 0.8.0 (2026-12-23)
 
 ### Added

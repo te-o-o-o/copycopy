@@ -107,6 +107,13 @@ The palettes are copycopy's own. Earlier versions borrowed
 by malet (MIT) and [Aalto Light](https://github.com/emacs-jp/replace-colorthemes/blob/master/aalto-light-theme.el)
 by Jari Aalto, ported by Syohei Yoshida (GPL-3.0+).
 
+The interface is set in [Geist](https://github.com/vercel/geist-font), by Vercel
+(SIL Open Font License 1.1, in `crates/app/fonts/OFL.txt`), embedded in the
+binary so the window looks the same on every system.
+
+The icons are copycopy's own: `crates/app/icons` holds each one as an SVG and the
+PNG made from it, at twice its size on screen.
+
 ## Licence
 
 MIT. See [LICENSE](../LICENSE).

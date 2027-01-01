@@ -34,13 +34,14 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
   Windows, macOS and X11, which app they came from.
 - **Search by any fragment**, across the whole history, not just what is on
   screen.
-- **Filters** by type — text, code, URL, images, files — with `Ctrl+1`…`6`.
+- **Quick to copy**: double-click a row, press its number, or Enter.
+- **Filters** by type — text, code, links, images, files — with `Ctrl+1`…`6`.
 - **Full preview**: code in colour, its language recognised from the snippet
   alone; pictures, including image files copied in Finder or Explorer.
 - **Files go back as files**: paste them into a file manager, a chat or a
   mail, or drag them straight out of the list (Windows, macOS). Files that
   have since moved or gone are marked as such.
-- **Pin** what you reuse, delete what you don't.
+- **Pin** what you reuse, delete what you don't — and undo it if you slipped.
 - **Auto-paste** (optional): the entry lands where your cursor was. Everywhere
   but Wayland.
 - **Starts with your session** (optional), silently in the background.
@@ -51,8 +52,8 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
 - **Secrets are never stored**: whatever a password manager marks as
   confidential is dropped before it is written.
 - **Emails and keys masked on copy**: what copycopy copies back carries
-  `[email]` and `[secret]` instead. Two boxes under the preview, "Hide … on paste";
-  the preview highlights what they will mask.
+  `[email]` and `[secret]` instead. The preview shows the text as it will land,
+  with a button under it to show or mask them.
 - **Edit before copying**: Edit (or `⌘E` / `Ctrl+E`) turns the preview into an
   editor; `⌘↩` / `Ctrl+Enter` copies the result, kept as a new entry.
 - **Nothing leaves your machine**: no account, no cloud, no telemetry. The one
@@ -111,8 +112,7 @@ Why it is built the way it is, and what is verified where:
 
 ## Themes
 
-Three pairs, picked in the settings; the moon/sun icon switches between the
-light and dark halves of a pair. The default pair is shown at the top.
+Three pairs, picked in the settings. The default pair is shown at the top.
 
 <table align="center">
   <tr>
