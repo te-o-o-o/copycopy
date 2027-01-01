@@ -1,5 +1,5 @@
-//! The application mark, as pixels: an indigo tile and two arcs reading
-//! "cc", coral then lilac, each over a faded copy of itself shifted down and
+//! The application mark, as pixels: a pale sky tile and two arcs reading
+//! "cc", coral then blue, each over a paler copy of itself shifted down and
 //! right.
 //!
 //! Rasterised here from the same geometry as `LogoMark` in `view` rather than
@@ -8,23 +8,25 @@
 //! installers' files all come from this function. Plain Rust and nothing
 //! else, so the build script can include it.
 
-/// The tile: Minuit's card. A logo does not follow the theme, but this one is
-/// drawn from the default theme's colours.
-pub const TILE: [u8; 3] = [0x16, 0x13, 0x31];
+/// The logo keeps its own colours and does not follow the theme. All flat: the
+/// copies have a tone of their own rather than an opacity.
+pub const TILE: [u8; 3] = [0xDC, 0xE8, 0xF7];
 pub const CORAL: [u8; 3] = [0xFF, 0x7A, 0x66];
-pub const LILAC: [u8; 3] = [0xC9, 0xA2, 0xFF];
+pub const BLUE: [u8; 3] = [0x5C, 0x86, 0xC4];
+const PALE_CORAL: [u8; 3] = [0xEF, 0xC3, 0xC4];
+const PALE_BLUE: [u8; 3] = [0xB0, 0xC9, 0xE8];
 /// Corner radius, ring radius and half the stroke, as fractions of the side.
 pub const CORNER: f32 = 0.27;
 pub const RING: f32 = 0.15;
 pub const HALF_STROKE: f32 = 0.0475;
-/// Each "c", back to front: its centre as fractions of the side, its ink and
-/// its opacity. The two faded copies come first, offset down and right: the
+/// Each "c", back to front: its centre as fractions of the side and its
+/// ink. The two pale copies come first, offset down and right: the
 /// mark copies itself.
-pub const ARCS: [((f32, f32), [u8; 3], f32); 4] = [
-    ((0.37, 0.54), CORAL, 0.4),
-    ((0.70, 0.54), LILAC, 0.4),
-    ((0.31, 0.48), CORAL, 1.0),
-    ((0.64, 0.48), LILAC, 1.0),
+pub const ARCS: [((f32, f32), [u8; 3]); 4] = [
+    ((0.37, 0.54), PALE_CORAL),
+    ((0.70, 0.54), PALE_BLUE),
+    ((0.31, 0.48), CORAL),
+    ((0.64, 0.48), BLUE),
 ];
 /// Samples per axis inside each pixel. Three is enough to take the staircase
 /// off a 64-pixel tile, and this runs once at startup.
@@ -48,13 +50,11 @@ pub fn rgba(size: u32) -> Vec<u8> {
                         continue;
                     }
                     coverage += 1.0;
-                    // Painted back to front, each arc blended over what is
-                    // already there.
+                    // Painted back to front: the last arc here wins.
                     let mut colour = channel(TILE);
-                    for &((cx, cy), ink, opacity) in &ARCS {
+                    for &((cx, cy), ink) in &ARCS {
                         if on_arc(px - cx * n, py - cy * n, ring, half_stroke) {
-                            let ink = channel(ink);
-                            colour = [0, 1, 2].map(|i| lerp(colour[i], ink[i], opacity));
+                            colour = channel(ink);
                         }
                     }
                     for i in 0..3 {
@@ -76,10 +76,6 @@ pub fn rgba(size: u32) -> Vec<u8> {
         }
     }
     pixels
-}
-
-fn lerp(from: f32, to: f32, t: f32) -> f32 {
-    from + (to - from) * t
 }
 
 fn inside_rounded_square(x: f32, y: f32, side: f32, radius: f32) -> bool {
@@ -135,6 +131,6 @@ mod tests {
                 .any(|(x, y)| pixel(&pixels, SIZE, x, y) == [ink[0], ink[1], ink[2], 255])
         };
         assert!(has(CORAL), "the first c must be coral");
-        assert!(has(LILAC), "the second c must be lilac");
+        assert!(has(BLUE), "the second c must be blue");
     }
 }
