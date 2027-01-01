@@ -1,6 +1,6 @@
 //! Every file in `snippets/` is a copy someone could make, named
 //! `<expected>--<what>[@<application>].txt`. `<expected>` is the language's
-//! extension, or `none` when the text must not be taken for code; the optional
+//! name, or `none` when the text must not be taken for code; the optional
 //! `@<application>` is where it was copied from. Dropping a file in is how a
 //! misread snippet becomes a regression test.
 
@@ -21,7 +21,7 @@ fn every_snippet_reads_as_its_name_says() {
         let (name, source) = stem.split_once('@').unwrap_or((stem, ""));
         let expected = name.split_once("--").map_or(name, |(lang, _)| lang);
         let text = fs::read_to_string(&path).expect("snippet");
-        let got = detect_from(&text, source).map_or("none", |l| l.token());
+        let got = detect_from(&text, source).map_or("none", |l| l.name());
         total += 1;
         if got != expected {
             failures.push(format!("{stem}: read as {got}"));

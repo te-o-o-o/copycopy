@@ -73,34 +73,6 @@ pub struct ClipItem {
     pub pinned: bool,
 }
 
-impl ClipItem {
-    /// How much content the row is not showing, when there is enough of it to
-    /// be worth saying. Counted on the **full payload**, not on the preview,
-    /// which is itself capped — the useful answer is "how big is this", not
-    /// "how much did the preview keep".
-    ///
-    /// Returned as `None` below the threshold: a count on a short entry would
-    /// be noise, and claiming truncation that did not happen would be a lie.
-    /// A number, not a sentence: the interface words it, in its language —
-    /// characters for a text, files for a list.
-    pub fn overflow(&self) -> Option<usize> {
-        /// Roughly what a row shows at the default window width. Deliberately
-        /// conservative: better to stay silent on a borderline entry than to
-        /// announce more where there is none.
-        const VISIBLE: usize = 60;
-
-        match &self.payload {
-            Payload::Text(text) => {
-                let count = text.chars().count();
-                (count > VISIBLE).then_some(count)
-            }
-            Payload::Files(paths) if paths.len() > 1 => Some(paths.len()),
-            // An image already states its dimensions and weight in the preview.
-            _ => None,
-        }
-    }
-}
-
 /// Bounded history, deduplicated by content hash.
 pub struct History {
     items: VecDeque<ClipItem>,
@@ -423,28 +395,6 @@ mod tests {
         }
         assert_eq!(h.len(), 3);
         assert!(h.items().iter().any(|i| i.preview == "t0" && i.pinned));
-    }
-
-    #[test]
-    fn overflow_counts_the_payload_not_the_preview() {
-        let mut h = History::new(10);
-        h.push(ClipEvent::Text("court".into()), "t".into());
-        assert_eq!(
-            h.get(0).unwrap().overflow(),
-            None,
-            "short entries stay silent"
-        );
-
-        // Long enough to be cut, and with newlines the preview collapses: the
-        // count must follow the payload, not what the preview kept.
-        let long = "ligne\n".repeat(400);
-        let expected = long.chars().count();
-        h.push(ClipEvent::Text(long), "t".into());
-        assert_eq!(
-            h.get(0).unwrap().overflow(),
-            Some(expected),
-            "counts the payload, not the preview"
-        );
     }
 
     #[test]

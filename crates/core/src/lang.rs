@@ -68,38 +68,6 @@ impl Lang {
             Lang::Diff => "diff",
         }
     }
-
-    /// The extension syntax definitions are looked up by, for the highlighting
-    /// that will build on this.
-    pub fn token(self) -> &'static str {
-        match self {
-            Lang::Rust => "rs",
-            Lang::Python => "py",
-            Lang::JavaScript => "js",
-            Lang::TypeScript => "ts",
-            Lang::Php => "php",
-            Lang::Sql => "sql",
-            Lang::Shell => "sh",
-            Lang::Go => "go",
-            Lang::Json => "json",
-            Lang::Yaml => "yaml",
-            Lang::Toml => "toml",
-            Lang::Html => "html",
-            Lang::Xml => "xml",
-            Lang::Css => "css",
-            Lang::C => "c",
-            Lang::Cpp => "cpp",
-            Lang::Java => "java",
-            Lang::CSharp => "cs",
-            Lang::Kotlin => "kt",
-            Lang::Swift => "swift",
-            Lang::Ruby => "rb",
-            Lang::Lua => "lua",
-            Lang::Markdown => "md",
-            Lang::Dockerfile => "dockerfile",
-            Lang::Diff => "diff",
-        }
-    }
 }
 
 /// Past this, the rest of a text settles nothing its opening has not, and a
@@ -121,10 +89,6 @@ const TOOL_MARGIN: u32 = 2;
 /// What the application suggests is worth this much, on top of a language that
 /// already scored. Never on its own: PhpStorm also holds a README.
 const HINTED: u32 = 3;
-
-pub fn detect(text: &str) -> Option<Lang> {
-    detect_from(text, "")
-}
 
 /// `source` is the application the copy came from, as the platform names it —
 /// "PhpStorm" on macOS, "phpstorm64" on Windows. Empty when unknown.
@@ -1087,11 +1051,19 @@ mod tests {
     use super::*;
 
     fn is(lang: Lang, text: &str) {
-        assert_eq!(detect(text), Some(lang), "should read as {lang:?}:\n{text}");
+        assert_eq!(
+            detect_from(text, ""),
+            Some(lang),
+            "should read as {lang:?}:\n{text}"
+        );
     }
 
     fn unsure(text: &str) {
-        assert_eq!(detect(text), None, "should not claim a language:\n{text}");
+        assert_eq!(
+            detect_from(text, ""),
+            None,
+            "should not claim a language:\n{text}"
+        );
     }
 
     #[test]
