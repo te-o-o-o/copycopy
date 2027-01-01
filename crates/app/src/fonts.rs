@@ -1,9 +1,17 @@
 //! Fonts.
 //!
-//! Unlike egui, cosmic-text discovers system fonts on its own through fontdb,
-//! so there is no fallback chain left to write by hand. This module only serves
-//! systems that lack CJK or emoji fonts — typically a minimal WSL, where we go
-//! and fetch the Windows ones.
+//! Geist is the interface's own face, embedded so the three systems draw the
+//! same window (SIL Open Font License, `fonts/OFL.txt`).
+//!
+//! What it lacks comes from the system: cosmic-text finds those fonts on its
+//! own. `EXTRA` only serves systems without CJK or emoji fonts — typically a
+//! minimal WSL, where we go and fetch the Windows ones.
+
+pub const GEIST: [&[u8]; 3] = [
+    include_bytes!("../fonts/Geist-Regular.ttf"),
+    include_bytes!("../fonts/Geist-Medium.ttf"),
+    include_bytes!("../fonts/GeistMono-Regular.ttf"),
+];
 
 /// Paths tried on top of what the system already exposes. None is required.
 const EXTRA: &[&str] = &[
