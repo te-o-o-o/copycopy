@@ -14,7 +14,7 @@
 //!   copycopy --backend wayland|x11|poll
 //!   copycopy --screenshot out.png --for 10
 //!   copycopy --scroll 400      # open scrolled, to check virtualisation
-//!   copycopy --settings        # open on the settings, to check them
+//!   copycopy --settings [look|behaviour|history|about]   # open on the settings
 //!   copycopy --filter code     # open with a type filter, to check the band
 //!
 //! Ctrl+Q (Cmd+Q on macOS) in the window stops the resident, like `--quit`.
@@ -28,11 +28,14 @@ mod config;
 mod console;
 mod drag;
 mod fonts;
+mod glyph;
 mod hotkey;
 mod icon;
 mod ipc;
+mod line;
 mod locale;
 mod mark;
+mod settings;
 mod theme;
 mod update;
 mod view;
@@ -53,11 +56,13 @@ const SEARCH_ID: &str = "search";
 const SCROLL_ID: &str = "clips";
 const PREVIEW_ID: &str = "preview";
 pub(crate) const EDITOR_ID: &str = "editor";
-/// Wide enough for the list and the detail panel side by side.
-const WINDOW_SIZE: (f32, f32) = (980.0, 560.0);
-/// Below this, the panel squeezes the list under what a row needs. A width
-/// remembered from before the panel existed is widened to it on open.
-const MIN_WIDTH: f32 = 860.0;
+/// Eight rows, and the preview beside them. The settings fit in it too.
+const WINDOW_SIZE: (f32, f32) = (860.0, 440.0);
+/// It can be made larger, or shorter down to five rows. Not narrower: the
+/// settings' sections would no longer fit on their line.
+const MIN_SIZE: (f32, f32) = (860.0, 320.0);
+/// Rows that carry a number, and the keys that copy them.
+pub const NUMBERED: usize = 6;
 /// Past this, the panel stops at a notice. A text widget lays out everything it
 /// is given, and a clipboard can hold megabytes: previewing a whole log file
 /// would stall every resize.
@@ -65,10 +70,8 @@ const PREVIEW_CHARS: usize = 10_000;
 /// A compositor may report a focus loss right after opening; without this
 /// grace period the window would close again immediately.
 const FOCUS_GRACE: Duration = Duration::from_millis(600);
-/// How long the copied row stays highlighted before the window closes. Long
-/// enough to register, short enough not to feel like a wait — 160 ms was the
-/// former, and it is below what the eye catches on a colour change alone.
-const COPY_FLASH: Duration = Duration::from_millis(260);
+/// How long a deletion can be undone.
+const UNDO: Duration = Duration::from_secs(6);
 /// How long quitting waits for the event loop to stop on its own before the
 /// process is ended regardless. See `State::quit`.
 const QUIT_GRACE: Duration = Duration::from_millis(1500);
@@ -124,6 +127,7 @@ pub struct State {
     pub preview_key: Option<u64>,
     /// The right-hand panel shows the settings instead of the preview.
     pub settings_open: bool,
+    pub section: settings::Section,
     /// Only entries of this type are listed; `None` lists them all.
     pub kind_filter: Option<Kind>,
     /// Per-type counts for the filter pills, worked out in `refilter`.
@@ -143,8 +147,6 @@ pub struct State {
     /// finding it checks the disk for a portable configuration, which has no
     /// place in a frame.
     pub data_dir: Option<std::path::PathBuf>,
-    /// The system's language, read once at boot: what the interface speaks
-    /// until the settings name one.
     /// One icon per source application, never one per entry — at a hundred
     /// thousand entries coming from a dozen applications, the difference is
     /// the design. Keyed by the source name the entry carries, filled as
@@ -167,10 +169,12 @@ pub struct State {
     pub scroll_y: f32,
     pub viewport_h: f32,
     pub flash: Option<(String, Instant)>,
-    /// The entry that was just copied: highlighted until the window closes,
-    /// and moved back to the top once it has. Held as an id rather than a row
-    /// index so it survives any reordering.
-    pub copied: Option<Copied>,
+    /// The entry deleted last, still in the database until `UNDO` has passed or
+    /// the window closes: undoing only has to forget this.
+    pub doomed: Option<Doomed>,
+    /// The entry that was just copied, moved back to the top once the window
+    /// has closed.
+    copied: Option<Copied>,
     setter: Setter,
     /// Absent when the database could not be opened: the application keeps
     /// working in memory rather than refusing to start.
@@ -181,9 +185,8 @@ pub struct State {
     /// recreating a surface on every shortcut press is not free.
     window: Option<window::Id>,
     window_shown: bool,
-    /// Set while a press on an image row might turn into a drag-out; see
-    /// [`DragWatch`].
-    drag_watch: Option<DragWatch>,
+    /// Set while a press on a row might turn into a drag-out; see [`Press`].
+    press: Option<Press>,
     opened_at: Option<Instant>,
     close_on_blur: bool,
     /// The selected entry's text while it is being edited in the panel; `None`
@@ -210,7 +213,7 @@ pub const FILTERS: [(&str, &str, Option<Kind>); 6] = [
     ("Tout", "All", None),
     ("Texte", "Text", Some(Kind::Text)),
     ("Code", "Code", Some(Kind::Code)),
-    ("URL", "URL", Some(Kind::Url)),
+    ("Liens", "Links", Some(Kind::Url)),
     ("Images", "Images", Some(Kind::Image)),
     ("Fichiers", "Files", Some(Kind::Files)),
 ];
@@ -262,27 +265,34 @@ impl FilterCounts {
     }
 }
 
-/// The entry a copy is currently confirming.
+/// An entry on its way out; see `State::doomed`.
+#[derive(Debug, Clone, Copy)]
+pub struct Doomed {
+    hash: u64,
+    at: Instant,
+}
+
+/// The entry that went to the clipboard.
 ///
 /// The hash rides along because the two things done with it need different
 /// keys: the in-memory list is addressed by id, its database row by content
 /// hash. Looking the hash up later would not work — a search result carries
 /// the row id, which matches nothing in the loaded window.
 #[derive(Debug, Clone, Copy)]
-pub struct Copied {
-    pub id: u64,
-    pub hash: u64,
+struct Copied {
+    id: u64,
+    hash: u64,
 }
 
-/// A row (image or files) that might be the start of a drag-out, armed on
-/// press and resolved on the next few moves.
+/// A press on a row. On an image or a file entry it might be the start of a
+/// drag-out, resolved on the next few moves.
 ///
 /// `origin` starts empty: `mouse_area`'s `on_press` carries no position, so
 /// the first move sample after the press is taken as the baseline instead of
 /// the press point itself — close enough, since a press and its first move
 /// land a frame apart at most.
 #[derive(Debug, Clone, Copy)]
-struct DragWatch {
+struct Press {
     index: usize,
     origin: Option<iced::Point>,
 }
@@ -291,21 +301,22 @@ struct DragWatch {
 pub enum Preview {
     Empty,
     Text {
-        /// At most `PREVIEW_CHARS` characters of the entry.
+        /// At most `PREVIEW_CHARS` characters of the entry, masked as the paste
+        /// will be: what shows is what lands.
         body: String,
         code: bool,
         /// The language the detector recognised, when it was sure of one.
         lang: Option<copycopy_core::lang::Lang>,
-        /// Byte ranges of the web links inside `body`, found when the preview
-        /// is built so the view only has to slice.
-        links: Vec<std::ops::Range<usize>>,
+        /// The web links inside `body`, and the address each one opens: the
+        /// original, which a masked password would otherwise have broken.
+        links: Vec<(std::ops::Range<usize>, String)>,
         /// What to colour, and as what — empty when no language was
         /// recognised. Scanned here for the same reason as `links`: once per
         /// selection, never per frame.
         tokens: Vec<(std::ops::Range<usize>, copycopy_core::highlight::Token)>,
-        /// What the ticked boxes will mask on paste, inside `body`: highlighted.
-        masked: Vec<(std::ops::Range<usize>, copycopy_core::mask::Found)>,
-        /// Emails and secrets in the whole entry, ticked or not, for the footer.
+        /// The placeholders inside `body`.
+        masked: Vec<std::ops::Range<usize>>,
+        /// Emails and secrets in the whole entry, masked or not, for the footer.
         found: (usize, usize),
         /// Counted once, on the whole entry, when the preview is built.
         chars: usize,
@@ -337,8 +348,7 @@ impl Preview {
                     Some((end, _)) => text[..end].to_string(),
                     None => text.clone(),
                 };
-                let links = copycopy_core::links::find(&body);
-                let masked = copycopy_core::mask::find(&body, masks.0, masks.1);
+                let (body, masked, links) = masked_body(&body, masks);
                 // The whole text: what the footer announces is what the paste
                 // will do, not what the first 10,000 characters hold.
                 let all = copycopy_core::mask::find(text, true, true);
@@ -396,6 +406,60 @@ impl Preview {
     }
 }
 
+/// A text as the paste will give it, where its placeholders are, and its links:
+/// found in the original, so each keeps its real address, then moved to where
+/// they stand once masked.
+#[allow(clippy::type_complexity)]
+fn masked_body(
+    text: &str,
+    masks: (bool, bool),
+) -> (
+    String,
+    Vec<std::ops::Range<usize>>,
+    Vec<(std::ops::Range<usize>, String)>,
+) {
+    let found = copycopy_core::mask::find(text, masks.0, masks.1);
+    let mut body = String::with_capacity(text.len());
+    let mut placeholders = Vec::with_capacity(found.len());
+    let mut at = 0;
+    for (range, kind) in &found {
+        body.push_str(&text[at..range.start]);
+        let start = body.len();
+        body.push_str(kind.placeholder());
+        placeholders.push(start..body.len());
+        at = range.end;
+    }
+    body.push_str(&text[at..]);
+
+    // Inside a masked value, a start goes to the placeholder's start and an end
+    // to its end: the link covers the whole of it.
+    let moved = |pos: usize, end: bool| {
+        let mut shift = 0isize;
+        for ((range, _), placeholder) in found.iter().zip(&placeholders) {
+            if pos <= range.start {
+                break;
+            }
+            if pos < range.end {
+                return if end {
+                    placeholder.end
+                } else {
+                    placeholder.start
+                };
+            }
+            shift = placeholder.end as isize - range.end as isize;
+        }
+        (pos as isize + shift) as usize
+    };
+    let links = copycopy_core::links::find(text)
+        .into_iter()
+        .map(|l| {
+            let address = text[l.clone()].to_string();
+            (moved(l.start, false)..moved(l.end, true), address)
+        })
+        .collect();
+    (body, placeholders, links)
+}
+
 /// The formats the preview can decode — see the `image` features.
 fn is_picture(path: &std::path::Path) -> bool {
     let ext = path
@@ -410,17 +474,23 @@ fn is_picture(path: &std::path::Path) -> bool {
 #[derive(Debug, Clone)]
 pub enum Message {
     Query(String),
+    /// A click on that row: select it. A second one copies, see `Activate`.
     Select(usize),
-    /// Delete the entry at that row, from the cross.
-    Delete(usize),
+    /// Delete the selected entry, from the button above the preview.
+    Delete,
+    /// Take the last deletion back.
+    Undo,
+    /// The time to do so may have passed.
+    Forget,
+    /// Pin or unpin the selected entry.
+    TogglePin,
     /// A cleanup pill in the settings.
     Purge(Purge),
-    /// Copy the entry at that row, from its copy button.
-    CopyRow(usize),
-    /// Switch between the light and dark palettes, from the header icon.
-    ToggleTheme,
-    /// Show or hide the settings in the right-hand panel, from the ⋮ button.
+    /// Show or hide the settings in the preview's place.
     ToggleSettings,
+    SetSection(settings::Section),
+    /// List everything again: no search, no type.
+    ShowAll,
     /// Pick a theme from the settings.
     SetTheme(theme::Mode),
     SetLocale(locale::Locale),
@@ -428,35 +498,31 @@ pub enum Message {
     SetAutoPaste(bool),
     /// Start with the session, or stop doing so, from the settings.
     SetAutostart(bool),
-    /// Mask email addresses, from the box under the preview.
+    /// Mask email addresses, from the preview's footer or the settings.
     SetHideEmails(bool),
     /// Start or stop editing the selected text, from the Edit button or ⌘E.
     ToggleEdit,
     /// A keystroke, click or paste inside the editor.
     EditAction(iced::widget::text_editor::Action),
-    /// Mask secrets, from the box under the preview.
+    /// Mask secrets, from the same two places.
     SetHideSecrets(bool),
-    /// List one type only, or everything with `None`, from the filter pills.
+    /// List one type only, or everything with `None`, from the tabs.
     SetKindFilter(Option<Kind>),
-    /// Hide the window, from the header cross. Capture carries on.
-    Close,
     /// Stop the resident, from the settings.
     Quit,
     /// Open a web link from the preview in the default browser.
     OpenLink(String),
     Hover(usize),
     Unhover(usize),
+    /// The button lifted before a drag-out started.
+    RowDragReleased,
     /// The pointer has moved over a draggable row (image or files) while a
     /// possible drag-out is being watched.
     RowDragMoved(usize, iced::Point),
-    /// The button lifted, or the pointer left, before a drag-out started.
-    RowDragReleased,
     /// The native drag session ended; `true` when the row was actually
     /// dropped somewhere, `false` on a cancelled drag.
     RowDragFinished(bool),
     Activate,
-    /// The copy confirmation has been shown long enough; close.
-    FinishCopy,
     /// A frame tick, only while the selection is animating.
     Redraw,
     Scrolled(scrollable::Viewport),
@@ -501,6 +567,9 @@ impl State {
             _ => self.filter_memory(query),
         };
 
+        let doomed = self.doomed.map(|d| d.hash);
+        self.visible.retain(|it| Some(it.hash) != doomed);
+
         // Counted before the type filter narrows the list: each pill tells how
         // many entries it would show for the current search.
         self.counts = FilterCounts::of_items(&self.visible);
@@ -524,7 +593,8 @@ impl State {
                     .or_insert_with(|| paths.iter().filter(|p| !p.exists()).count());
             }
         }
-        let unpinned = || self.history.items().iter().filter(|it| !it.pinned);
+        let unpinned =
+            || (self.history.items().iter()).filter(|it| !it.pinned && Some(it.hash) != doomed);
         self.purgeable = FilterCounts::of_items(unpinned());
         self.gone = unpinned().filter(|it| self.is_gone(it)).count();
 
@@ -544,6 +614,7 @@ impl State {
             return Task::none();
         }
         self.purge_armed = None;
+        self.forget_doomed();
         match purge {
             Purge::Kind(kind) => {
                 if let Some(store) = &self.store {
@@ -582,13 +653,55 @@ impl State {
         }
     }
 
-    /// Drops the selected entry, from the database and from the loaded window.
+    /// Takes the selected entry out of the list. It leaves the database later:
+    /// see `doomed`.
     fn delete_selected(&mut self) -> Task<Message> {
         if let Some(hash) = self.visible.get(self.selected).map(|it| it.hash) {
-            self.forget(hash);
+            self.forget_doomed();
+            self.doomed = Some(Doomed {
+                hash,
+                at: Instant::now(),
+            });
             self.refilter();
         }
-        Task::none()
+        iced::widget::operation::focus(SEARCH_ID)
+    }
+
+    /// Makes the last deletion final.
+    fn forget_doomed(&mut self) {
+        if let Some(doomed) = self.doomed.take() {
+            self.forget(doomed.hash);
+        }
+    }
+
+    fn undo_delete(&mut self) -> Task<Message> {
+        let Some(doomed) = self.doomed.take() else {
+            return Task::none();
+        };
+        self.refilter();
+        if let Some(row) = self.visible.iter().position(|it| it.hash == doomed.hash) {
+            self.select(row);
+        }
+        Task::batch([
+            self.reveal_selected(),
+            iced::widget::operation::focus(SEARCH_ID),
+        ])
+    }
+
+    /// Pins or unpins the selected entry and follows it to its new row.
+    fn toggle_pin(&mut self) -> Task<Message> {
+        let Some(item) = self.visible.get(self.selected) else {
+            return Task::none();
+        };
+        let (hash, pinned) = (item.hash, !item.pinned);
+        self.set_pinned(hash, pinned);
+        // Without refiltering, the order would only change on the next
+        // query or capture — the entry would appear to stay put.
+        self.refilter();
+        if let Some(row) = self.visible.iter().position(|it| it.hash == hash) {
+            self.select(row);
+        }
+        self.reveal_selected()
     }
 
     /// Removes an entry from the database and from the loaded window.
@@ -601,6 +714,28 @@ impl State {
         if let Some(index) = self.history.items().iter().position(|it| it.hash == hash) {
             self.history.remove(index);
         }
+    }
+
+    /// The first row shown whole, which carries the number 1.
+    pub fn first_row(&self) -> usize {
+        ((self.scroll_y - 1.0) / theme::ROW_H).ceil().max(0.0) as usize
+    }
+
+    /// The size it was last given, or the default.
+    fn window_size(&self) -> iced::Size {
+        let (w, h) = self.config.size.unwrap_or(WINDOW_SIZE);
+        iced::Size::new(w.max(MIN_SIZE.0), h.max(MIN_SIZE.1))
+    }
+
+    /// Opens or closes the settings, in the preview's place.
+    fn set_settings(&mut self, open: bool) -> Task<Message> {
+        if self.settings_open == open {
+            return Task::none();
+        }
+        self.settings_open = open;
+        self.purge_armed = None;
+        self.editing = None;
+        iced::widget::operation::focus(SEARCH_ID)
     }
 
     /// The loaded window, filtered by subsequence. Permissive on purpose: it
@@ -728,7 +863,6 @@ impl State {
         // Files may have moved or gone while the window was hidden.
         self.missing.clear();
         self.query.clear();
-        self.settings_open = false;
         self.kind_filter = None;
         self.hovered = None;
         self.scroll_y = 0.0;
@@ -753,10 +887,11 @@ impl State {
     }
 
     fn show(&mut self) -> Task<Message> {
+        let refocus = self.set_settings(false);
         self.reset_for_open();
         if let Some(id) = self.window {
             if self.window_shown {
-                return Task::none();
+                return refocus;
             }
             // Only when the window really opens: noted while it already shows,
             // the target would be copycopy itself.
@@ -777,11 +912,7 @@ impl State {
 
     /// Creates the window. Called once, on the first open.
     fn open_window(&mut self, visible: bool) -> Task<Message> {
-        let size = self
-            .config
-            .size
-            .map(|(w, h)| iced::Size::new(w.max(MIN_WIDTH), h))
-            .unwrap_or(iced::Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1));
+        let size = self.window_size();
         let position = self
             .config
             .position
@@ -791,7 +922,7 @@ impl State {
             .unwrap_or(window::Position::Centered);
         let (id, task) = window::open(window::Settings {
             size,
-            min_size: Some(iced::Size::new(MIN_WIDTH, 320.0)),
+            min_size: Some(MIN_SIZE.into()),
             position,
             visible,
             decorations: false,
@@ -826,13 +957,14 @@ impl State {
         // Geometry is only written here: no need to touch the disk on every
         // pixel while the window is being dragged.
         self.config.save();
+        self.forget_doomed();
         self.bump_copied();
         // Nothing else visual is reset here. The window needs a rendered frame
         // or two to actually disappear, and whatever is reset now is drawn
         // during them: resetting the selection was seen as the highlight
         // leaving the row just copied and landing on the top one — the first
         // pinned entry, when there is one. `show` starts the next open clean
-        // instead. Only `copied` goes now, so its timer stops firing.
+        // instead.
         self.copied = None;
         if !self.window_shown {
             return Task::none();
@@ -873,6 +1005,10 @@ impl State {
     /// capture does.
     fn record(&mut self, event: ClipEvent, source: String) {
         self.history.push(event, source);
+        // Copied again while on its way out: it stays.
+        if self.history.get(0).map(|it| it.hash) == self.doomed.map(|d| d.hash) {
+            self.doomed = None;
+        }
         let written = match (&self.store, self.history.get(0)) {
             (Some(store), Some(item)) => {
                 match store.insert(item).and_then(|_| store.prune(CAPACITY)) {
@@ -915,11 +1051,8 @@ impl State {
         iced::widget::operation::focus(EDITOR_ID)
     }
 
-    /// Stops the resident for good: the configuration is written and the daemon
-    /// exits. Not to be confused with `hide`, which only puts the window away
-    /// while capture carries on.
-    /// Ends a copy once its confirmation has shown: the window goes and, with
-    /// auto-paste on, the entry lands where the user was typing.
+    /// Ends a copy: the window goes, which is the confirmation, and with
+    /// auto-paste on the entry lands where the user was typing.
     fn finish_copy(&mut self) -> Task<Message> {
         let paste = self.config.auto_paste && copycopy_platform::paste::availability().is_ok();
         let task = self.dismiss();
@@ -952,11 +1085,18 @@ impl State {
         self.kind_filter = kind;
         self.select(0);
         self.refilter();
-        self.reveal_selected()
+        Task::batch([
+            self.reveal_selected(),
+            iced::widget::operation::focus(SEARCH_ID),
+        ])
     }
 
+    /// Stops the resident for good: the configuration is written and the daemon
+    /// exits. Not to be confused with `hide`, which only puts the window away
+    /// while capture carries on.
     fn quit(&mut self) -> Task<Message> {
         self.config.save();
+        self.forget_doomed();
         // `iced::exit` only files a request that the event loop reads when it
         // next wakes. With a window open something wakes it within a frame;
         // a resident that never opened one sleeps on, and `--quit` was seen
@@ -982,10 +1122,6 @@ impl State {
     }
 
     fn activate(&mut self) -> Task<Message> {
-        if self.copied.is_some() {
-            eprintln!("copy: already confirming one, ignored");
-            return Task::none(); // Already confirming; ignore a second Enter.
-        }
         let Some(item) = self.visible.get(self.selected) else {
             eprintln!(
                 "copy: nothing at row {} of {}",
@@ -1016,19 +1152,15 @@ impl State {
         };
         match self.setter.set(&payload) {
             Ok(()) => {
-                // Flash the row, then close. The window disappearing is the
-                // real confirmation, but on its own it leaves a doubt about
-                // *which* entry went to the clipboard. Nothing moves yet: the
-                // entry goes back to the top in `hide`, once nobody is looking.
                 eprintln!("copy: row {} sent to the clipboard", self.selected);
                 self.copied = Some(copied);
                 // Unmasked: the history keeps what the user wrote, as it
                 // keeps every original.
                 self.edited = edited.map(|text| (text, source));
-                Task::none()
+                self.finish_copy()
             }
             Err(e) => {
-                // Console as well as the header: a message there lasts three
+                // Console as well as the window: a message there lasts three
                 // seconds and is easy to miss, and this is the failure that
                 // reads as "nothing happened".
                 eprintln!("copy failed: {e}");
@@ -1054,6 +1186,15 @@ fn newest(items: &[ClipItem]) -> usize {
     (0..items.len())
         .max_by_key(|&i| (items[i].at, !items[i].pinned, std::cmp::Reverse(i)))
         .unwrap_or(0)
+}
+
+/// The row a keystroke in the empty search field names, if it is a number from
+/// 1 to `NUMBERED`. Read from what the field reports rather than from the key:
+/// the field has the focus and swallows it, and on a French keyboard the digit
+/// is only known once Shift has been applied.
+fn numbered(before: &str, after: &str) -> Option<usize> {
+    let n = after.parse::<usize>().ok()?;
+    (before.is_empty() && after.len() == 1 && (1..=NUMBERED).contains(&n)).then(|| n - 1)
 }
 
 fn subsequence(haystack: &str, needle: &str) -> bool {
@@ -1101,6 +1242,7 @@ fn hits(title: &str, query: &str) -> Vec<std::ops::Range<usize>> {
 
 // --------------------------------------------------------------- lifecycle
 
+#[derive(Clone)]
 struct Args {
     open: bool,
     demo: bool,
@@ -1113,7 +1255,7 @@ struct Args {
     scroll: Option<f32>,
     /// Open with the settings showing. Only useful to check them in a
     /// screenshot: they are otherwise reached with a click.
-    settings: bool,
+    settings: Option<settings::Section>,
     /// Open with this row selected rather than the newest entry. Only useful to
     /// stage a screenshot: the window's own keys cannot be driven from here.
     select: Option<usize>,
@@ -1141,7 +1283,11 @@ fn parse_args() -> Args {
         screenshot,
         seconds: val("--for").and_then(|v| v.parse().ok()).unwrap_or(1),
         scroll: val("--scroll").and_then(|v| v.parse().ok()),
-        settings: a.iter().any(|x| x == "--settings"),
+        settings: a.iter().any(|x| x == "--settings").then(|| {
+            val("--settings")
+                .and_then(|v| settings::Section::parse(&v))
+                .unwrap_or_default()
+        }),
         select: val("--select").and_then(|v| v.parse().ok()),
         filter: val("--filter").and_then(|v| match v.as_str() {
             "text" => Some(Kind::Text),
@@ -1233,6 +1379,73 @@ fn remember_icon(state: &mut State, source: &str, icon: Option<Vec<u8>>) {
     let mut body = format!("{source}\n").into_bytes();
     body.extend_from_slice(&png);
     let _ = std::fs::write(dir.join(icon_file(source)), body);
+}
+
+/// The state as it opens, from what `boot` read. Apart from it so the tests can
+/// have one with neither the real settings nor a global shortcut.
+fn first_state(
+    args: Args,
+    config: Config,
+    history: History,
+    store: Option<Store>,
+    dir: Option<std::path::PathBuf>,
+    hotkeys: hotkey::Hotkeys,
+) -> State {
+    let mut state = State {
+        history,
+        visible: Vec::new(),
+        query: args.query,
+        preview: Preview::Empty,
+        preview_key: None,
+        settings_open: args.settings.is_some(),
+        section: args.settings.unwrap_or_default(),
+        kind_filter: args.filter,
+        counts: FilterCounts::default(),
+        hits: Vec::new(),
+        purgeable: FilterCounts::default(),
+        gone: 0,
+        purge_armed: None,
+        data_dir: dir.clone(),
+        icons: load_icons(dir.as_deref()),
+        missing: std::collections::HashMap::new(),
+        selected: 0,
+        left: 0,
+        fade_out: Animation::new(0.0).duration(SELECT_FADE),
+        hovered: None,
+        scroll_y: 0.0,
+        viewport_h: 8.0 * theme::ROW_H,
+        doomed: None,
+        flash: None,
+        copied: None,
+        setter: Setter::new(),
+        store,
+        config,
+        window: None,
+        window_shown: false,
+        press: None,
+        opened_at: None,
+        // In screenshot mode the window must not close on its own for lack of
+        // focus.
+        close_on_blur: args.screenshot.is_none(),
+        editing: None,
+        update: None,
+        updating: false,
+        edited: None,
+        shot_path: args.screenshot,
+        shot_after: Duration::from_secs(args.seconds),
+        shot_done: false,
+        _hotkeys: hotkeys,
+    };
+    state.refilter();
+    // `--open` goes straight to `open_window`, past `reset_for_open`.
+    state.select_home();
+    if let Some(row) = args.select {
+        state.selected = row.min(state.visible.len().saturating_sub(1));
+        state.fade_out = Animation::new(0.0).duration(SELECT_FADE);
+        state.update_preview();
+    }
+
+    state
 }
 
 fn boot() -> (State, Task<Message>) {
@@ -1329,58 +1542,7 @@ fn boot() -> (State, Task<Message>) {
         None => {}
     }
 
-    let mut state = State {
-        history,
-        visible: Vec::new(),
-        query: args.query,
-        preview: Preview::Empty,
-        preview_key: None,
-        settings_open: args.settings,
-        kind_filter: args.filter,
-        counts: FilterCounts::default(),
-        hits: Vec::new(),
-        purgeable: FilterCounts::default(),
-        gone: 0,
-        purge_armed: None,
-        data_dir: dir.clone(),
-        icons: load_icons(dir.as_deref()),
-        missing: std::collections::HashMap::new(),
-        selected: 0,
-        left: 0,
-        fade_out: Animation::new(0.0).duration(SELECT_FADE),
-        hovered: None,
-        scroll_y: 0.0,
-        viewport_h: 430.0,
-        flash: None,
-        copied: None,
-        setter: Setter::new(),
-        store,
-        config: config.clone(),
-        window: None,
-        window_shown: false,
-        drag_watch: None,
-        opened_at: None,
-        // In screenshot mode the window must not close on its own for lack of
-        // focus.
-        close_on_blur: args.screenshot.is_none(),
-        editing: None,
-        update: None,
-        updating: false,
-        edited: None,
-        shot_path: args.screenshot,
-        shot_after: Duration::from_secs(args.seconds),
-        shot_done: false,
-        _hotkeys: hotkeys,
-    };
-    state.refilter();
-    // `--open` goes straight to `open_window`, past `reset_for_open`.
-    state.select_home();
-    if let Some(row) = args.select {
-        state.selected = row.min(state.visible.len().saturating_sub(1));
-        state.fade_out = Animation::new(0.0).duration(SELECT_FADE);
-        state.update_preview();
-    }
-
+    let mut state = first_state(args.clone(), config, history, store, dir, hotkeys);
     // Not set here: iced boots the program before the event loop runs, so
     // before AppKit has finished launching, and finishing launching puts the
     // default icon back over ours. A task only runs once the loop does.
@@ -1420,25 +1582,33 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
 fn handle(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::Query(q) => {
+            if let Some(n) = numbered(&state.query, &q) {
+                let row = state.first_row() + n;
+                if !state.settings_open && row < state.visible.len() {
+                    state.select(row);
+                    return state.activate();
+                }
+            }
             state.query = q;
             state.refilter();
             state.select(state.home());
             state.reveal_selected()
         }
-        Message::Select(i) => {
-            state.select(i);
-            state.drag_watch = state
-                .visible
-                .get(i)
-                .filter(|item| matches!(item.kind, Kind::Image | Kind::Files))
-                .map(|_| DragWatch {
-                    index: i,
-                    origin: None,
-                });
+        Message::Select(index) => {
+            state.select(index);
+            state.press = Some(Press {
+                index,
+                origin: None,
+            });
+            // Going back to the list is asking to see an entry.
+            state.set_settings(false)
+        }
+        Message::RowDragReleased => {
+            state.press = None;
             Task::none()
         }
         Message::RowDragMoved(index, pos) => {
-            let Some(watch) = state.drag_watch.as_mut().filter(|w| w.index == index) else {
+            let Some(watch) = state.press.as_mut().filter(|w| w.index == index) else {
                 return Task::none();
             };
             let Some(origin) = watch.origin else {
@@ -1451,7 +1621,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             if origin.distance(pos) < THRESHOLD {
                 return Task::none();
             }
-            state.drag_watch = None;
+            state.press = None;
             let paths = state
                 .visible
                 .get(index)
@@ -1473,10 +1643,6 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             window::run(id, move |window| drag::start(window, paths.clone()))
                 .map(Message::RowDragFinished)
         }
-        Message::RowDragReleased => {
-            state.drag_watch = None;
-            Task::none()
-        }
         // Dropped, not merely released: dragging a row out already delivers
         // it, the same way opening a link already does — closing behind it
         // is what a paste-and-switch would have done by hand. A cancelled
@@ -1489,20 +1655,21 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::Purge(purge) => state.purge(purge),
-        Message::Delete(index) => {
-            state.select(index);
-            state.delete_selected()
-        }
-        Message::CopyRow(index) => {
-            state.select(index);
-            state.activate()
-        }
-        Message::ToggleTheme => {
-            state.config.theme = state.config.theme.toggled();
-            // Saved at once, unlike the geometry which waits for the window to
-            // close: a toggle is one deliberate click, not a stream of events.
-            state.config.save();
+        Message::Delete => state.delete_selected(),
+        Message::Undo => state.undo_delete(),
+        Message::Forget => {
+            if state.doomed.is_some_and(|d| d.at.elapsed() >= UNDO) {
+                state.forget_doomed();
+            }
             Task::none()
+        }
+        Message::TogglePin => state.toggle_pin(),
+        Message::ShowAll => {
+            state.kind_filter = None;
+            Task::batch([
+                Task::done(Message::Query(String::new())),
+                iced::widget::operation::focus(SEARCH_ID),
+            ])
         }
         Message::OpenLink(link) => {
             // Checked again here, whatever built the link: this string came out
@@ -1525,8 +1692,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
         }
-        Message::ToggleSettings => {
-            state.settings_open = !state.settings_open;
+        Message::ToggleSettings => state.set_settings(!state.settings_open),
+        Message::SetSection(section) => {
+            state.section = section;
             state.purge_armed = None;
             Task::none()
         }
@@ -1550,7 +1718,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::SetHideEmails(on) => {
             state.config.hide_emails = on;
             state.config.save();
-            // The highlight follows the box.
+            // The preview shows what the paste will give.
             state.preview_key = None;
             state.update_preview();
             Task::none()
@@ -1584,7 +1752,6 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::SetKindFilter(kind) => state.set_kind_filter(kind),
-        Message::Close => state.dismiss(),
         Message::Quit => state.quit(),
         Message::Hover(index) => {
             state.hovered = Some(index);
@@ -1601,7 +1768,6 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::Activate => state.activate(),
-        Message::FinishCopy => state.finish_copy(),
         Message::Redraw => Task::none(),
         Message::Scrolled(viewport) => {
             state.scroll_y = viewport.absolute_offset().y;
@@ -1823,8 +1989,7 @@ fn handle_key(state: &mut State, event: keyboard::Event) -> Task<Message> {
         // Esc closes the window, not the resident.
         Key::Named(Named::Escape) if state.settings_open => {
             // One step back at a time: the settings first, the window next.
-            state.settings_open = false;
-            Task::none()
+            state.set_settings(false)
         }
         // A search is cleared before the window closes, as in any launcher.
         // The field has just dropped its focus on that same Escape: give it
@@ -1848,24 +2013,9 @@ fn handle_key(state: &mut State, event: keyboard::Event) -> Task<Message> {
         Key::Character(c) if ctrl => match c.as_str() {
             "n" => state.move_selection(1),
             "p" => state.move_selection(-1),
-            "b" => {
-                let Some(item) = state.visible.get(state.selected) else {
-                    return Task::none();
-                };
-                let (hash, pinned) = (item.hash, !item.pinned);
-                state.set_pinned(hash, pinned);
-                // Without refiltering, the order would only change on the next
-                // query or capture — the entry would appear to stay put.
-                state.refilter();
-                // It has just moved to the top, or back down: keep the cursor
-                // on the entry rather than on the position it used to hold.
-                if let Some(pos) = state.visible.iter().position(|it| it.hash == hash) {
-                    state.select(pos);
-                }
-                state.reveal_selected()
-            }
+            "b" => state.toggle_pin(),
             "d" => state.delete_selected(),
-            // Ctrl+1 to Ctrl+6: the filter pills, left to right.
+            // Ctrl+1 to Ctrl+6: the type tabs, left to right.
             digit @ ("1" | "2" | "3" | "4" | "5" | "6") => {
                 let index = digit.parse::<usize>().unwrap_or(1) - 1;
                 state.set_kind_filter(FILTERS[index].2)
@@ -1975,10 +2125,8 @@ fn subscription(state: &State) -> Subscription<Message> {
     if state.fade_out.is_animating(Instant::now()) {
         subs.push(window::frames().map(|_| Message::Redraw));
     }
-    if state.copied.is_some() {
-        // Fires once: the subscription disappears with `copied` when the
-        // window closes.
-        subs.push(iced::time::every(COPY_FLASH).map(|_| Message::FinishCopy));
+    if state.doomed.is_some() {
+        subs.push(iced::time::every(Duration::from_millis(500)).map(|_| Message::Forget));
     }
     if state.config.check_updates && state.update.is_none() {
         subs.push(iced::time::every(UPDATE_EVERY).map(|_| Message::CheckUpdate));
@@ -2219,8 +2367,12 @@ fn main() -> iced::Result {
         .subscription(subscription)
         .theme(theme_of)
         .style(root_style)
-        .title(title);
+        .title(title)
+        .default_font(theme::SANS);
 
+    for font in fonts::GEIST {
+        app = app.font(font);
+    }
     for font in fonts::extra().bytes {
         app = app.font(font);
     }
@@ -2287,6 +2439,145 @@ mod tests {
         // Scattered letters, neighbours merged into one stretch.
         assert_eq!(paint("cargo build", "cab"), ["ca", "b"]);
         assert!(paint("cargo", "xyz").is_empty());
+    }
+
+    /// Three entries, c b a from the top, in a database of their own. Nothing
+    /// here may save the settings or write to the clipboard: both are real.
+    fn scratch(name: &str) -> State {
+        let dir = std::env::temp_dir().join(format!("copycopy-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).expect("database");
+        let mut history = History::new(CAPACITY);
+        for text in ["a", "b", "c"] {
+            history.push(ClipEvent::Text(text.into()), "test".into());
+            store.insert(&history.items()[0]).expect("insert");
+        }
+        let args = Args {
+            open: false,
+            demo: true,
+            query: String::new(),
+            screenshot: None,
+            seconds: 0,
+            scroll: None,
+            settings: None,
+            select: None,
+            filter: None,
+        };
+        first_state(
+            args,
+            Config::default(),
+            history,
+            Some(store),
+            Some(dir),
+            hotkey::Hotkeys::none(),
+        )
+    }
+
+    fn shown(state: &State) -> Vec<&str> {
+        state.visible.iter().map(|it| it.preview.as_str()).collect()
+    }
+
+    fn stored(state: &State) -> usize {
+        state.store.as_ref().expect("store").count().expect("count")
+    }
+
+    #[test]
+    fn a_deletion_can_be_undone_until_its_time_is_up() {
+        let mut state = scratch("undo");
+        let _ = update(&mut state, Message::Hover(1));
+        state.select(1);
+        let _ = update(&mut state, Message::Delete);
+        assert_eq!(shown(&state), ["c", "a"]);
+        assert_eq!((stored(&state), state.counts.all), (3, 2));
+        // Too early to be final.
+        let _ = update(&mut state, Message::Forget);
+        let _ = update(&mut state, Message::Undo);
+        assert_eq!(shown(&state), ["c", "b", "a"]);
+        assert_eq!(state.selected, 1);
+
+        // A second deletion settles the first.
+        let _ = update(&mut state, Message::Delete);
+        let _ = update(&mut state, Message::Delete);
+        assert_eq!((shown(&state), stored(&state)), (vec!["c"], 2));
+        state.doomed.as_mut().expect("pending").at -= UNDO;
+        let _ = update(&mut state, Message::Forget);
+        assert!(state.doomed.is_none());
+        assert_eq!((shown(&state), stored(&state)), (vec!["c"], 1));
+    }
+
+    #[test]
+    fn copying_a_deleted_entry_again_keeps_it() {
+        let mut state = scratch("again");
+        state.select(1);
+        let _ = update(&mut state, Message::Delete);
+        state.record(ClipEvent::Text("b".into()), "test".into());
+        assert_eq!(shown(&state), ["b", "c", "a"]);
+        state.forget_doomed();
+        assert_eq!(stored(&state), 3);
+    }
+
+    #[test]
+    fn a_click_selects_and_leaves_the_settings() {
+        let mut state = scratch("click");
+        let _ = update(&mut state, Message::Hover(2));
+        assert_eq!(state.selected, 0);
+        let _ = update(&mut state, Message::ToggleSettings);
+        let _ = update(&mut state, Message::Select(2));
+        assert_eq!((state.selected, state.settings_open), (2, false));
+        assert!(state.copied.is_none());
+    }
+
+    #[test]
+    fn the_window_keeps_the_size_it_was_given() {
+        let mut state = scratch("size");
+        assert_eq!(state.window_size(), WINDOW_SIZE.into());
+        // Also when it is resized with the settings open.
+        let _ = update(&mut state, Message::ToggleSettings);
+        for (given, kept) in [
+            ((1000.0, 600.0), (1000.0, 600.0)),
+            ((500.0, 200.0), MIN_SIZE),
+        ] {
+            let event = window::Event::Resized(given.into());
+            let _ = update(
+                &mut state,
+                Message::WindowEvent(window::Id::unique(), event),
+            );
+            assert_eq!(state.window_size(), kept.into());
+        }
+    }
+
+    #[test]
+    fn only_a_lone_digit_in_an_empty_search_names_a_row() {
+        assert_eq!(numbered("", "1"), Some(0));
+        assert_eq!(numbered("", "6"), Some(5));
+        for (before, after) in [("", "7"), ("", "0"), ("", "12"), ("v", "v1"), ("12", "1")] {
+            assert_eq!(numbered(before, after), None, "{before:?} → {after:?}");
+        }
+    }
+
+    #[test]
+    fn a_masked_link_still_opens_the_original() {
+        let text = "a@b.com https://app:hunter2hunter@db.io/x then https://a.io";
+        let (body, placeholders, links) = masked_body(text, (true, true));
+        assert_eq!(
+            body,
+            "[email] https://app:[secret]@db.io/x then https://a.io"
+        );
+        let shown: Vec<&str> = placeholders.iter().map(|r| &body[r.clone()]).collect();
+        assert_eq!(shown, ["[email]", "[secret]"]);
+        let links: Vec<(&str, &str)> = (links.iter())
+            .map(|(r, to)| (&body[r.clone()], to.as_str()))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                (
+                    "https://app:[secret]@db.io/x",
+                    "https://app:hunter2hunter@db.io/x"
+                ),
+                ("https://a.io", "https://a.io"),
+            ]
+        );
     }
 
     #[test]

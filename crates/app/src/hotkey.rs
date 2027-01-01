@@ -24,6 +24,17 @@ pub struct Hotkeys {
     pub registered: bool,
 }
 
+#[cfg(test)]
+impl Hotkeys {
+    pub fn none() -> Self {
+        Self {
+            _manager: None,
+            status: String::new(),
+            registered: false,
+        }
+    }
+}
+
 /// "Ctrl+Alt+V" becomes modifiers plus a key code. `global-hotkey` parses
 /// that itself, aliases included: Ctrl/Control, Alt/Option, Cmd/Super.
 pub fn parse(spec: &str) -> Option<HotKey> {

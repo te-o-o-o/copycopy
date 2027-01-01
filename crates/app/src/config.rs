@@ -23,7 +23,7 @@ pub struct Config {
     /// which would open the window in a corner instead of centred. It is only
     /// written once an actual move has been observed.
     pub position: Option<(f32, f32)>,
-    /// Light or dark palette, switched from the header icon.
+    /// Picked in the settings.
     pub theme: crate::theme::Mode,
     /// Paste the copied entry into the application that had the focus.
     /// Off by default: simulating keystrokes in another application is
@@ -116,7 +116,9 @@ impl Config {
             let value = value.trim().trim_matches('"');
             match key.trim() {
                 "hotkey" if !value.is_empty() => config.hotkey = value.to_string(),
-                "size" => {
+                // Not `size`, which older versions wrote for a window twice as
+                // tall: read here, it would open the menu at that size.
+                "menu_size" => {
                     config.size = parse_pair(value).filter(|(w, h)| *w >= 320.0 && *h >= 200.0)
                 }
                 "position" => config.position = parse_pair(value),
@@ -163,7 +165,7 @@ impl Config {
         body.push_str(&format!("hotkey = \"{}\"\n", self.hotkey));
         if let Some((w, h)) = self.size {
             body.push_str("# Remembered size: width,height\n");
-            body.push_str(&format!("size = {w:.0},{h:.0}\n"));
+            body.push_str(&format!("menu_size = {w:.0},{h:.0}\n"));
         }
         if let Some((x, y)) = self.position {
             body.push_str("# Remembered position: x,y\n");

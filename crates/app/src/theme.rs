@@ -1,4 +1,4 @@
-use iced::{Background, Border, Color, Theme};
+use iced::{Background, Border, Color, Font, Theme};
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color {
@@ -10,8 +10,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
 }
 
 /// Which palette is active. Lives in the configuration, so the choice survives
-/// a restart. Picked in the settings; the header icon switches between the
-/// dark and light halves of the same pair.
+/// a restart. Picked in the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Standard, the default pair.
@@ -24,17 +23,6 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub fn toggled(self) -> Self {
-        match self {
-            Mode::Dark => Mode::Light,
-            Mode::Light => Mode::Dark,
-            Mode::Minuit => Mode::Lavande,
-            Mode::Lavande => Mode::Minuit,
-            Mode::CliniqueDark => Mode::CliniqueLight,
-            Mode::CliniqueLight => Mode::CliniqueDark,
-        }
-    }
-
     pub fn palette(self) -> Palette {
         match self {
             Mode::Dark => DARK,
@@ -81,275 +69,180 @@ impl Mode {
 /// closures capture it without borrowing anything.
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
-    /// Tells icons that change shape with the theme which one to draw.
+    /// Which of iced's own themes the stock widgets take their defaults from.
     pub light: bool,
+    /// The window itself, behind the list.
     pub card: Color,
-    /// Separators and the window rim.
-    pub border: Color,
-    /// Outline of the shortcut chips: a step stronger than `border`, which
-    /// would vanish around something that small.
-    pub outline: Color,
+    /// The window's rim, and the one around a theme's thumbnail.
+    pub rim: Color,
+    /// Ground of the preview and the settings, one soft step off the card.
+    pub panel: Color,
+    /// The selected row, the active tab, a button under the pointer.
     pub selected: Color,
-    pub hover: Color,
-    /// Body text: previews, the code frame, unselected titles.
+    /// The list's rows.
     pub text: Color,
-    /// The selected row's title and what is typed in the search.
+    /// The selected row, the preview, what is typed.
     pub bright: Color,
-    /// Placeholder, icons, inactive filter tabs.
+    /// Placeholder, icons, inactive tabs, small print. Readable on all three
+    /// grounds: at least 4.5:1, see the test below.
     pub faint: Color,
-    /// The window's small print: the count, badges, meta lines, captions. A
-    /// step below `faint`, so it recedes behind what can be clicked.
-    pub chrome: Color,
-    /// Text of the outlined shortcut chips.
-    pub key: Color,
-    /// The one colour: selection bar, active tab, primary chip, keywords.
+    /// The one colour: switches, what a search matched, what is masked.
     pub accent: Color,
-    /// Syntax colours only — `ink` in the view. The list itself stays grey.
-    pub tint_text: Color,
-    pub tint_url: Color,
-    pub tint_code: Color,
-    pub tint_image: Color,
-    pub tint_files: Color,
-    /// The pin marker, and the bar on a pinned row's left edge. Drawn rather
-    /// than taken from a font: a colour emoji such as 📌 carries its own palette
-    /// and cannot be tinted.
+    /// Pinned entries, and nothing else: a warm tone found at a glance.
     pub pin: Color,
-    /// Flash shown on the row that was just copied. Green rather than the
-    /// accent: the accent already marks the selection, and a confirmation has
-    /// to read as different, not as more.
-    pub copied: Color,
-    /// Ground of the frame around a preview, one step off the card.
-    pub frame: Color,
+    /// Syntax colours.
+    pub keyword: Color,
+    pub string: Color,
+    pub number: Color,
 }
 
-/// Lilac at a given opacity: the dark theme's lines are drawn this way, so
-/// they stay the same weight over the card, a selection or the code frame, and
-/// keep the indigo's cast instead of greying it.
-const fn veil(a: f32) -> Color {
+/// White, or black, at a given opacity: a rim that keeps the same weight over
+/// any ground.
+const fn veil(level: f32, a: f32) -> Color {
     Color {
-        r: 200.0 / 255.0,
-        g: 190.0 / 255.0,
-        b: 1.0,
+        r: level,
+        g: level,
+        b: level,
         a,
     }
 }
 
-/// White at a given opacity, for Standard's and Clinique's lines: the same
-/// idea as `veil`, on a ground that has no cast to keep.
-const fn white(a: f32) -> Color {
-    Color {
-        r: 1.0,
-        g: 1.0,
-        b: 1.0,
-        a,
-    }
-}
-
-/// "Standard", dark: plain greys and one muted blue-green accent, so what the
-/// search matched and the selection still stand out; the syntax keeps only a
-/// trace of colour.
+/// "Standard", dark: plain greys and one muted blue-green accent.
 pub const DARK: Palette = Palette {
     light: false,
-    card: rgb(0x1A, 0x1A, 0x1A),
-    border: white(0.07),
-    outline: white(0.11),
-    selected: rgb(0x33, 0x33, 0x33),
-    hover: rgb(0x24, 0x24, 0x24),
-    text: rgb(0xCC, 0xCC, 0xCC),
+    card: rgb(0x1B, 0x1B, 0x1C),
+    rim: veil(1.0, 0.08),
+    panel: rgb(0x23, 0x23, 0x25),
+    selected: rgb(0x2E, 0x2E, 0x31),
+    text: rgb(0xC6, 0xC6, 0xC9),
     bright: rgb(0xFF, 0xFF, 0xFF),
-    faint: rgb(0x85, 0x85, 0x85),
-    chrome: rgb(0x66, 0x66, 0x66),
-    key: rgb(0xA0, 0xA0, 0xA0),
-    accent: rgb(0x7D, 0xB3, 0xB8),
-    tint_text: rgb(0x7D, 0xB3, 0xB8),
-    tint_url: rgb(0x9F, 0xB4, 0xC8),
-    tint_code: rgb(0xC8, 0xB8, 0x9A),
-    tint_image: rgb(0xB5, 0xA8, 0xC8),
-    tint_files: rgb(0xA3, 0xBF, 0xA9),
-    // A muted amber, the theme's only warm tone: a pin is found at a glance
-    // without the list taking on colour.
+    faint: rgb(0x9A, 0x9A, 0x9F),
+    accent: rgb(0x8D, 0xBF, 0xC4),
     pin: rgb(0xC9, 0xA8, 0x6A),
-    copied: rgb(0xA3, 0xBF, 0xA9),
-    frame: rgb(0x20, 0x20, 0x20),
+    keyword: rgb(0x8D, 0xBF, 0xC4),
+    string: rgb(0xA9, 0xBC, 0xCF),
+    number: rgb(0xBD, 0xB0, 0xD0),
 };
 
-/// "Standard", light: the same on an off-white, the accent darkened to hold
-/// contrast on it.
+/// "Standard", light.
 pub const LIGHT: Palette = Palette {
     light: true,
-    card: rgb(0xFA, 0xFA, 0xFA),
-    border: rgb(0xE3, 0xE3, 0xE3),
-    outline: rgb(0xD6, 0xD6, 0xD6),
-    selected: rgb(0xE2, 0xE2, 0xE2),
-    hover: rgb(0xF1, 0xF1, 0xF1),
-    text: rgb(0x2A, 0x2A, 0x2A),
-    bright: rgb(0x00, 0x00, 0x00),
-    faint: rgb(0x6B, 0x6B, 0x6B),
-    chrome: rgb(0x99, 0x99, 0x99),
-    key: rgb(0x4F, 0x4F, 0x4F),
-    accent: rgb(0x2F, 0x7A, 0x80),
-    tint_text: rgb(0x2F, 0x7A, 0x80),
-    tint_url: rgb(0x4A, 0x66, 0x80),
-    tint_code: rgb(0x7A, 0x64, 0x40),
-    tint_image: rgb(0x64, 0x5A, 0x80),
-    tint_files: rgb(0x4F, 0x6E, 0x57),
+    card: rgb(0xFF, 0xFF, 0xFF),
+    rim: veil(0.0, 0.08),
+    panel: rgb(0xF6, 0xF6, 0xF7),
+    selected: rgb(0xED, 0xED, 0xEF),
+    text: rgb(0x3A, 0x3A, 0x3E),
+    bright: rgb(0x11, 0x11, 0x13),
+    faint: rgb(0x66, 0x66, 0x6C),
+    accent: rgb(0x2A, 0x6D, 0x73),
     pin: rgb(0xA0, 0x7A, 0x2C),
-    copied: rgb(0x4F, 0x6E, 0x57),
-    frame: rgb(0xF2, 0xF2, 0xF2),
+    keyword: rgb(0x2A, 0x6D, 0x73),
+    string: rgb(0x4A, 0x66, 0x80),
+    number: rgb(0x64, 0x5A, 0x80),
 };
 
-/// "Minuit", dark: deep indigo, a violet selection, one coral accent.
+/// "Minuit", dark: deep indigo and one coral accent, the mark's own colours.
 pub const MINUIT: Palette = Palette {
     light: false,
-    card: rgb(0x16, 0x13, 0x31),
-    border: veil(0.10),
-    outline: veil(0.16),
-    selected: rgb(0x27, 0x21, 0x57),
-    hover: rgb(0x1D, 0x19, 0x42),
-    text: rgb(0xCF, 0xCA, 0xF0),
-    bright: rgb(0xF6, 0xF4, 0xFF),
-    faint: rgb(0x87, 0x80, 0xBE),
-    chrome: rgb(0x68, 0x61, 0x9E),
-    key: rgb(0xAC, 0xA6, 0xDC),
-    accent: rgb(0xFF, 0x7A, 0x66),
-    tint_text: rgb(0xFF, 0x7A, 0x66),
-    tint_url: rgb(0x6F, 0xD3, 0xFF),
-    tint_code: rgb(0xFF, 0xD1, 0x66),
-    tint_image: rgb(0xC9, 0xA2, 0xFF),
-    tint_files: rgb(0x7E, 0xE0, 0xC3),
+    card: rgb(0x1A, 0x17, 0x38),
+    rim: veil(1.0, 0.10),
+    panel: rgb(0x22, 0x1E, 0x46),
+    selected: rgb(0x2D, 0x28, 0x59),
+    text: rgb(0xCB, 0xC6, 0xEA),
+    bright: rgb(0xF8, 0xF6, 0xFF),
+    faint: rgb(0xA2, 0x9C, 0xD0),
+    accent: rgb(0xFF, 0x8D, 0x7B),
     pin: rgb(0xFF, 0xD1, 0x66),
-    copied: rgb(0x7E, 0xE0, 0xC3),
-    frame: rgb(0x1C, 0x18, 0x40),
+    keyword: rgb(0xFF, 0x9C, 0x8C),
+    string: rgb(0x93, 0xCF, 0xE8),
+    number: rgb(0xCD, 0xB4, 0xF2),
 };
 
-/// "Lavande", light: Minuit by day, built from the mark's own colours. A white
-/// with a trace of lilac, text in the mark's indigo, a pale lilac selection,
-/// and the coral darkened a step so it still reads on white.
+/// "Lavande", light: Minuit by day.
 pub const LAVANDE: Palette = Palette {
     light: true,
     card: rgb(0xFB, 0xFA, 0xFF),
-    border: rgb(0xE7, 0xE3, 0xF5),
-    outline: rgb(0xD9, 0xD3, 0xEE),
-    selected: rgb(0xEE, 0xE8, 0xFF),
-    hover: rgb(0xF5, 0xF2, 0xFF),
-    text: rgb(0x2A, 0x25, 0x50),
+    rim: veil(0.0, 0.08),
+    panel: rgb(0xF4, 0xF1, 0xFD),
+    selected: rgb(0xE9, 0xE3, 0xFB),
+    text: rgb(0x3A, 0x34, 0x62),
     bright: rgb(0x16, 0x13, 0x31),
-    faint: rgb(0x6F, 0x6A, 0x96),
-    chrome: rgb(0x95, 0x90, 0xB5),
-    key: rgb(0x4E, 0x48, 0x78),
-    accent: rgb(0xE2, 0x51, 0x3C),
-    tint_text: rgb(0xE2, 0x51, 0x3C),
-    tint_url: rgb(0x2F, 0x6F, 0xD1),
-    tint_code: rgb(0xB4, 0x59, 0x0E),
-    tint_image: rgb(0x7B, 0x4F, 0xD6),
-    tint_files: rgb(0x1E, 0x8A, 0x6E),
+    faint: rgb(0x5F, 0x59, 0x87),
+    accent: rgb(0xB9, 0x38, 0x25),
     pin: rgb(0xE2, 0x51, 0x3C),
-    copied: rgb(0x1E, 0x8A, 0x6E),
-    frame: rgb(0xF4, 0xF1, 0xFD),
+    keyword: rgb(0xB0, 0x2F, 0x1D),
+    string: rgb(0x1F, 0x5F, 0xB8),
+    number: rgb(0x6D, 0x3F, 0xC8),
 };
 
-/// "Clinique", dark: blue-grey graphite, one teal accent. Values are the
-/// redesign mockup's (variant G), unchanged. Kept as a choice in the settings.
+/// "Clinique", dark: blue-grey graphite, one teal accent.
 pub const CLINIQUE_DARK: Palette = Palette {
     light: false,
     card: rgb(0x0F, 0x11, 0x15),
-    border: white(0.07),
-    outline: white(0.10),
-    selected: rgb(0x1A, 0x1E, 0x28),
-    // Not in the mockup: halfway between the card and the selection.
-    hover: rgb(0x15, 0x18, 0x1F),
+    rim: veil(1.0, 0.08),
+    panel: rgb(0x16, 0x1A, 0x22),
+    selected: rgb(0x21, 0x27, 0x32),
     text: rgb(0xC9, 0xCF, 0xD9),
     bright: rgb(0xF1, 0xF4, 0xF8),
-    faint: rgb(0x6B, 0x72, 0x80),
-    chrome: rgb(0x56, 0x5D, 0x69),
-    key: rgb(0x9A, 0xA2, 0xAE),
+    faint: rgb(0x90, 0x98, 0xA5),
     accent: rgb(0x2D, 0xD4, 0xBF),
-    tint_text: rgb(0x2D, 0xD4, 0xBF),
-    tint_url: rgb(0x3D, 0xB8, 0x6A),
-    tint_code: rgb(0xE0, 0xA5, 0x3E),
-    tint_image: rgb(0xB0, 0x7C, 0xE0),
-    tint_files: rgb(0x4F, 0xC1, 0xC6),
     pin: rgb(0xE0, 0xA5, 0x3E),
-    copied: rgb(0x3D, 0xB8, 0x6A),
-    frame: rgb(0x15, 0x18, 0x21),
+    keyword: rgb(0x2D, 0xD4, 0xBF),
+    string: rgb(0x6F, 0xC9, 0x8F),
+    number: rgb(0xC1, 0x9A, 0xE8),
 };
 
-/// "Clinique", light: the same layout on white, the teal darkened to hold
-/// contrast on it.
+/// "Clinique", light.
 pub const CLINIQUE_LIGHT: Palette = Palette {
     light: true,
     card: rgb(0xFF, 0xFF, 0xFF),
-    border: rgb(0xE6, 0xE9, 0xEE),
-    outline: rgb(0xDF, 0xE4, 0xEA),
-    selected: rgb(0xEE, 0xF3, 0xF5),
-    hover: rgb(0xF5, 0xF8, 0xF9),
-    text: rgb(0x22, 0x26, 0x2E),
+    rim: veil(0.0, 0.08),
+    panel: rgb(0xF5, 0xF8, 0xFA),
+    selected: rgb(0xE6, 0xED, 0xF0),
+    text: rgb(0x3A, 0x40, 0x49),
     bright: rgb(0x0A, 0x0C, 0x10),
-    faint: rgb(0x73, 0x7A, 0x85),
-    chrome: rgb(0x94, 0x9B, 0xA6),
-    key: rgb(0x5B, 0x62, 0x6D),
-    accent: rgb(0x0E, 0x8C, 0x7F),
-    tint_text: rgb(0x0E, 0x8C, 0x7F),
-    tint_url: rgb(0x2E, 0x9E, 0x5B),
-    tint_code: rgb(0xB8, 0x86, 0x0B),
-    tint_image: rgb(0x8A, 0x4F, 0xC2),
-    tint_files: rgb(0x2E, 0x8F, 0x93),
+    faint: rgb(0x5A, 0x61, 0x6C),
+    accent: rgb(0x0B, 0x76, 0x6B),
     pin: rgb(0xB8, 0x86, 0x0B),
-    copied: rgb(0x2E, 0x9E, 0x5B),
-    frame: rgb(0xF7, 0xF9, 0xFB),
+    keyword: rgb(0x0B, 0x76, 0x6B),
+    string: rgb(0x1F, 0x6E, 0x42),
+    number: rgb(0x7D, 0x43, 0xB5),
 };
 
-pub const ROW_H: f32 = 50.0;
-pub const HEADER_H: f32 = 58.0;
-/// The type filter band under the search.
-pub const FILTERS_H: f32 = 36.0;
+/// Geist, shipped with the binary (`fonts.rs`), so the window looks the same on
+/// the three systems. What it lacks — CJK, emoji — falls back to the system.
+pub const SANS: Font = Font::with_name("Geist");
+pub const MEDIUM: Font = Font {
+    weight: iced::font::Weight::Medium,
+    ..SANS
+};
+pub const MONO: Font = Font::with_name("Geist Mono");
+
+pub const ROW_H: f32 = 40.0;
+/// The type filters, under the list.
+pub const TYPES_H: f32 = 40.0;
+/// The two frames at the top: the search, and where the entry comes from. One
+/// height for both, or what is under them stops lining up.
+pub const HEADING_H: f32 = 48.0;
+/// The list keeps its width whatever the window does; the preview takes the rest.
+pub const LIST_W: f32 = 450.0;
 /// Rounded window. It only holds up on top of two other things: the window is
 /// created `transparent`, and `root` clears the surface with a transparent
 /// colour — otherwise iced paints the theme colour across the whole surface and
 /// the curve ends up sitting on an opaque rectangle.
 ///
-/// Twelve pixels, against `EDGE` at ten: the curve reaches 12 px in from each
-/// side, the content starts at 10 px, and by that depth the curve has already
-/// come back within 6 px. Nothing but the card itself is ever drawn in the
-/// corner, which is what lets it round cleanly.
-pub const CARD_RADIUS: f32 = 12.0;
-pub const ROW_RADIUS: f32 = 6.0;
-/// Vertical breathing room for the highlight inside its row. The row keeps its
-/// exact height, which the virtualisation depends on; only the background is
-/// shrunk.
-pub const ROW_GAP: f32 = 3.0;
-/// Band around the rim carrying the resize handles. It is invisible because it
-/// lets the card background through. Ten pixels rather than six: an
-/// undecorated window gives no other affordance, and a thin band is hard to
-/// aim at.
-pub const EDGE: f32 = 10.0;
-/// The source application's icon on a row's meta line. Thirteen pixels, to sit
-/// on an eleven-pixel line without pushing it taller — the row's height is what
-/// the virtualisation counts on.
-pub const SOURCE_ICON: f32 = 13.0;
-/// The coloured square standing in for that icon when there is none. Smaller
-/// than the icon: a flat square reads heavier than a drawing of the same size.
-pub const SOURCE_SWATCH: f32 = 10.0;
-/// Width of one slot in a row's gutters. A gutter is always laid out, whether
-/// or not anything is drawn in it, so the preview always clips at the same x
-/// instead of shifting when a row is hovered or pinned.
-pub const SLOT: f32 = 16.0;
-/// Breathing room between the preview and the gutter. Without it the text ends
-/// flush against the icons, which reads as a collision even though it is not.
-pub const GUTTER_GAP: f32 = 18.0;
+/// Eighteen pixels, against `EDGE` at eight: by the depth where the content
+/// starts, the curve has come back within 3 px, and nothing but the card is
+/// ever drawn in the corner.
+pub const CARD_RADIUS: f32 = 18.0;
+pub const PANEL_RADIUS: f32 = 11.0;
+pub const ROW_RADIUS: f32 = 10.0;
+/// Band around the rim carrying the resize handles, and the window's margin. It
+/// is invisible because it lets the card background through: an undecorated
+/// window gives no other affordance, so it must not get thinner.
+pub const EDGE: f32 = 8.0;
 
-pub fn badge(kind: copycopy_core::Kind) -> &'static str {
-    use copycopy_core::Kind;
-    match kind {
-        Kind::Text => "TXT",
-        Kind::Url => "URL",
-        Kind::Code => "{ }",
-        Kind::Image => "IMG",
-        Kind::Files => "DIR",
-    }
-}
-
-/// The colour of the square beside the source's name, when the platform gave
+/// The colour of the square above the preview, when the platform gave
 /// no icon: one per application, the same from one run, and one release, to
 /// the next. Chosen from the name with FNV-1a rather than `DefaultHasher`,
 /// whose output Rust does not promise to keep. Mid-tones, so every one reads on
@@ -380,7 +273,7 @@ pub fn card(p: Palette, radius: f32) -> impl Fn(&Theme) -> iced::widget::contain
     move |_theme| iced::widget::container::Style {
         background: Some(Background::Color(p.card)),
         border: Border {
-            color: p.border,
+            color: p.rim,
             width: 1.0,
             radius: radius.into(),
         },
@@ -403,13 +296,6 @@ pub fn root(p: Palette, rounded: bool) -> iced::theme::Style {
     }
 }
 
-pub fn separator(p: Palette) -> impl Fn(&Theme) -> iced::widget::container::Style {
-    move |_theme| iced::widget::container::Style {
-        background: Some(Background::Color(p.border)),
-        ..Default::default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,5 +305,29 @@ mod tests {
         // Case does not matter, and two common sources do not collide.
         assert_eq!(app_colour("Firefox"), app_colour("firefox"));
         assert_ne!(app_colour("Firefox"), app_colour("Terminal"));
+    }
+
+    /// Small print is only calm if it can be read: 4.5:1 on every ground it
+    /// lands on, in every theme.
+    #[test]
+    fn faint_text_stays_readable() {
+        let light = |c: Color| {
+            let f = |v: f32| match v {
+                v if v <= 0.04045 => v / 12.92,
+                v => ((v + 0.055) / 1.055).powf(2.4),
+            };
+            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        };
+        for p in [DARK, LIGHT, MINUIT, LAVANDE, CLINIQUE_DARK, CLINIQUE_LIGHT] {
+            for ground in [p.card, p.panel, p.selected] {
+                let (a, b) = (light(p.faint), light(ground));
+                let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                assert!(ratio >= 4.5, "{ratio:.2} on {ground:?}");
+            }
+            // The current tab.
+            let (a, b) = (light(p.accent), light(p.selected));
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(ratio >= 4.5, "{ratio:.2} for the tab on {:?}", p.selected);
+        }
     }
 }
