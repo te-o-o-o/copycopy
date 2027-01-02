@@ -1,0 +1,1 @@
+osascript -e 'quit app "Notes"'; sleep 2; ditto -x -k ~/build/notes.zip /Applications && open /Applications/Notes.app
