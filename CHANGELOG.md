@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The default dark theme is softer: a misty blue-grey instead of near black, a
+  sky blue accent, and no pure white text.
+- Minuit is calmer: a blue-violet grey instead of deep indigo, and a peach
+  accent instead of bright coral.
+
 ## 0.9.1 (2027-01-02)
 
 ### Fixed
