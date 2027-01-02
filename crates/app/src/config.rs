@@ -36,6 +36,10 @@ pub struct Config {
     /// default: a pasted key ends up in a chat or a ticket before anyone looks.
     pub hide_emails: bool,
     pub hide_secrets: bool,
+    /// The same for what is copied anywhere else, with an ordinary copy: the
+    /// clipboard itself is rewritten. On by default; means nothing with both
+    /// of the above off.
+    pub hide_copies: bool,
     /// Rounded window corners. They need a transparent window, which every
     /// compositing desktop blends correctly — Windows DWM, Wayland, X11 with a
     /// compositor. An X11 session running without one has nothing to blend
@@ -62,6 +66,7 @@ impl Default for Config {
             autostart: false,
             hide_emails: true,
             hide_secrets: true,
+            hide_copies: true,
             rounded: true,
             language: None,
             check_updates: true,
@@ -127,6 +132,7 @@ impl Config {
                 "autostart" => config.autostart = truthy(value),
                 "hide_emails" => config.hide_emails = truthy(value),
                 "hide_secrets" => config.hide_secrets = truthy(value),
+                "hide_copies" => config.hide_copies = truthy(value),
                 // Anything but "square" keeps the rounded default: a typo must
                 // not silently square the window.
                 "corners" => config.rounded = !value.eq_ignore_ascii_case("square"),
@@ -182,6 +188,8 @@ impl Config {
         );
         body.push_str(&format!("hide_emails = {}\n", self.hide_emails));
         body.push_str(&format!("hide_secrets = {}\n", self.hide_secrets));
+        body.push_str("# Mask them in ordinary copies too, not only through copycopy\n");
+        body.push_str(&format!("hide_copies = {}\n", self.hide_copies));
         body.push_str(
             "# Window corners: round or square.\n\
              # \"square\" if your X11 session runs without a compositor: rounded\n\

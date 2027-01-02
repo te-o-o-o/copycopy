@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Emails and secrets are masked in every copy, made through copycopy or not: an
+  ordinary copy and paste gives `[email-1]`, `[secret-2]`. On by default, with a
+  switch in the settings; the history keeps the original.
+- An AI answer that reuses these placeholders gets the real values back when
+  pasted into another application, never in the one it was copied from. They are
+  kept in memory only, for an hour.
+- Shift+Enter copies an entry as it is, once.
+
+### Changed
+
+- Masked values are numbered: the same value keeps its number.
+- Code is no longer taken for a secret (`token = next_token()`), nor a git
+  remote for an email. A password made of letters only, after a lowercase key
+  and without quotes, now goes through.
+
+### Fixed
+
+- macOS: a copy could be credited to the application used before.
+
 ## 0.9.2 (2027-01-02)
 
 ### Changed

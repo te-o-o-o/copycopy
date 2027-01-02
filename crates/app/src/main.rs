@@ -176,6 +176,12 @@ pub struct State {
     /// has closed.
     copied: Option<Copied>,
     setter: Setter,
+    /// What the numbered placeholders stand for.
+    vault: copycopy_core::mask::Vault,
+    /// The text on the clipboard, when it holds placeholders copycopy knows.
+    answer: Option<Answer>,
+    /// The application in front when the window opened: where a copy is going.
+    target: Option<String>,
     /// Absent when the database could not be opened: the application keeps
     /// working in memory rather than refusing to start.
     store: Option<Store>,
@@ -282,6 +288,46 @@ pub struct Doomed {
 struct Copied {
     id: u64,
     hash: u64,
+}
+
+/// Applications that send what is pasted to an AI. An answer going from one to
+/// another must not take the real values along. Editors are left out: that is
+/// where the values are wanted. In a browser, no page can be told from another.
+const AI_APPS: &[&str] = &[
+    "chatgpt",
+    "claude",
+    "perplexity",
+    "copilot",
+    "gemini",
+    "le chat",
+    "grok",
+    "deepseek",
+    "lm studio",
+    "ollama",
+];
+
+/// A text holding known placeholders, which carries their values everywhere but
+/// in the application it came from: pasted back there, it would hand the AI
+/// what was hidden from it.
+struct Answer {
+    hidden: String,
+    restored: String,
+    /// Where it came from, by every name the system gave it.
+    from: Vec<String>,
+    /// Which of the two the clipboard holds.
+    shown: bool,
+    at: Instant,
+}
+
+impl Answer {
+    /// Whether the real values may be pasted into `front`. Not when it is
+    /// unknown: the doubt goes to hiding.
+    fn may_show(from: &[String], front: Option<&str>) -> bool {
+        front.is_some_and(|front| {
+            !from.iter().any(|f| f.eq_ignore_ascii_case(front))
+                && !AI_APPS.iter().any(|ai| front.eq_ignore_ascii_case(ai))
+        })
+    }
 }
 
 /// A press on a row. On an image or a file entry it might be the start of a
@@ -506,6 +552,8 @@ pub enum Message {
     EditAction(iced::widget::text_editor::Action),
     /// Mask secrets, from the same two places.
     SetHideSecrets(bool),
+    /// Mask ordinary copies too, from the settings.
+    SetHideCopies(bool),
     /// List one type only, or everything with `None`, from the tabs.
     SetKindFilter(Option<Kind>),
     /// Stop the resident, from the settings.
@@ -523,6 +571,10 @@ pub enum Message {
     /// dropped somewhere, `false` on a cancelled drag.
     RowDragFinished(bool),
     Activate,
+    /// Copy the selected entry as it is, this once.
+    ActivateAsIs,
+    /// Another application came to the front, while an answer is followed.
+    Front(Option<String>),
     /// A frame tick, only while the selection is animating.
     Redraw,
     Scrolled(scrollable::Viewport),
@@ -822,6 +874,10 @@ impl State {
         (self.config.hide_emails, self.config.hide_secrets)
     }
 
+    pub fn hide_copies(&self) -> bool {
+        self.config.hide_copies
+    }
+
     fn flash(&mut self, msg: impl Into<String>) {
         self.flash = Some((msg.into(), Instant::now()));
     }
@@ -896,6 +952,7 @@ impl State {
             // Only when the window really opens: noted while it already shows,
             // the target would be copycopy itself.
             copycopy_platform::paste::remember_target();
+            self.target = copycopy_platform::front_app();
             self.window_shown = true;
             self.opened_at = Some(Instant::now());
             return Task::batch([
@@ -907,6 +964,7 @@ impl State {
             ]);
         }
         copycopy_platform::paste::remember_target();
+        self.target = copycopy_platform::front_app();
         self.open_window(true)
     }
 
@@ -1121,7 +1179,70 @@ impl State {
         }
     }
 
-    fn activate(&mut self) -> Task<Message> {
+    /// What a text becomes on the clipboard, with the numbers it used kept.
+    fn outgoing(&mut self, text: &str, masks: (bool, bool)) -> copycopy_core::mask::Outgoing {
+        let before = self.vault.next();
+        let out = self.vault.outgoing(text, masks.0, masks.1, Instant::now());
+        if self.vault.next() != before {
+            if let Some(store) = &self.store {
+                if let Err(e) = store.set_next_mask(self.vault.next()) {
+                    eprintln!("could not keep the placeholder numbers: {e}");
+                }
+            }
+        }
+        out
+    }
+
+    /// An ordinary copy, made in another application: hides its values on the
+    /// clipboard itself, and follows it when it is an answer to fill in.
+    fn hide_copy(&mut self, text: &str, source: String) {
+        let masks = match self.config.hide_copies {
+            true => self.masks(),
+            false => (false, false),
+        };
+        let out = self.outgoing(text, masks);
+        if out.hidden != text && !self.setter.replace(text, &out.hidden) {
+            return;
+        }
+        if let Some(restored) = out.restored {
+            let mut from = vec![source];
+            from.extend(copycopy_platform::front_app());
+            self.answer = Some(Answer {
+                hidden: out.hidden,
+                restored,
+                from,
+                shown: false,
+                at: Instant::now(),
+            });
+        }
+    }
+
+    /// Puts the version of the answer that suits `front` on the clipboard.
+    fn follow_answer(&mut self, front: Option<&str>) {
+        let Some(answer) = &mut self.answer else {
+            return;
+        };
+        let old = answer.at.elapsed() >= copycopy_core::mask::KEEP;
+        let show = !old && Answer::may_show(&answer.from, front);
+        if show != answer.shown {
+            let (now, next) = match show {
+                true => (&answer.hidden, &answer.restored),
+                false => (&answer.restored, &answer.hidden),
+            };
+            if !self.setter.replace(now, next) {
+                // Something else was copied since.
+                self.answer = None;
+                return;
+            }
+            answer.shown = show;
+        }
+        if old {
+            self.answer = None;
+        }
+    }
+
+    /// Copies the selected entry. `as_is` hides nothing, this once.
+    fn activate(&mut self, as_is: bool) -> Task<Message> {
         let Some(item) = self.visible.get(self.selected) else {
             eprintln!(
                 "copy: nothing at row {} of {}",
@@ -1138,17 +1259,43 @@ impl State {
             }
             _ => None,
         };
-        let payload = match (&edited, &item.payload) {
-            (Some(text), _) | (None, Payload::Text(text)) => {
-                let (emails, secrets) = self.masks();
-                Payload::Text(copycopy_core::mask::mask(text, emails, secrets))
-            }
-            (None, other) => other.clone(),
-        };
         let source = item.source.clone();
         let copied = Copied {
             id: item.id,
             hash: item.hash,
+        };
+        let payload = match &edited {
+            Some(text) => Payload::Text(text.clone()),
+            None => item.payload.clone(),
+        };
+        self.answer = None;
+        let payload = match payload {
+            Payload::Text(text) if as_is => {
+                let out = self.outgoing(&text, (false, false));
+                Payload::Text(out.restored.unwrap_or(text))
+            }
+            Payload::Text(text) => {
+                let out = self.outgoing(&text, self.masks());
+                match out.restored {
+                    Some(restored) => {
+                        let from = vec![source.clone()];
+                        // Decided now: auto-paste would not wait for the
+                        // other application to be seen in front.
+                        let shown = Answer::may_show(&from, self.target.as_deref());
+                        let text = if shown { &restored } else { &out.hidden }.clone();
+                        self.answer = Some(Answer {
+                            hidden: out.hidden,
+                            restored,
+                            from,
+                            shown,
+                            at: Instant::now(),
+                        });
+                        Payload::Text(text)
+                    }
+                    None => Payload::Text(out.hidden),
+                }
+            }
+            other => other,
         };
         match self.setter.set(&payload) {
             Ok(()) => {
@@ -1418,6 +1565,9 @@ fn first_state(
         flash: None,
         copied: None,
         setter: Setter::new(),
+        vault: copycopy_core::mask::Vault::new(store.as_ref().map_or(1, Store::next_mask)),
+        answer: None,
+        target: None,
         store,
         config,
         window: None,
@@ -1576,7 +1726,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 let row = state.first_row() + n;
                 if !state.settings_open && row < state.visible.len() {
                     state.select(row);
-                    return state.activate();
+                    return state.activate(false);
                 }
             }
             state.query = q;
@@ -1720,6 +1870,11 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             state.update_preview();
             Task::none()
         }
+        Message::SetHideCopies(on) => {
+            state.config.hide_copies = on;
+            state.config.save();
+            Task::none()
+        }
         Message::SetAutoPaste(on) => {
             state.config.auto_paste = on;
             state.config.save();
@@ -1757,7 +1912,12 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
             Task::none()
         }
-        Message::Activate => state.activate(),
+        Message::Activate => state.activate(false),
+        Message::ActivateAsIs => state.activate(true),
+        Message::Front(front) => {
+            state.follow_answer(front.as_deref());
+            Task::none()
+        }
         Message::Redraw => Task::none(),
         Message::Scrolled(viewport) => {
             state.scroll_y = viewport.absolute_offset().y;
@@ -1779,6 +1939,12 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             }
             remember_icon(state, &capture.source, capture.icon);
+            state.answer = None;
+            // The clipboard first, the history after: whoever pastes is not
+            // waiting for the database. The history keeps the original.
+            if let ClipEvent::Text(text) = &capture.event {
+                state.hide_copy(text, capture.source.clone());
+            }
             state.record(capture.event, capture.source);
             Task::none()
         }
@@ -1989,7 +2155,8 @@ fn handle_key(state: &mut State, event: keyboard::Event) -> Task<Message> {
             iced::widget::operation::focus(SEARCH_ID),
         ]),
         Key::Named(Named::Escape) => state.dismiss(),
-        Key::Named(Named::Enter) => state.activate(),
+        // Shift: as it is, for the address one signs in with.
+        Key::Named(Named::Enter) => state.activate(modifiers.shift()),
         Key::Named(Named::ArrowDown) => state.move_selection(1),
         Key::Named(Named::ArrowUp) => state.move_selection(-1),
         Key::Named(Named::PageDown) => state.move_selection(6),
@@ -2084,6 +2251,30 @@ fn wake_stream() -> impl iced::futures::Stream<Item = Message> {
     })
 }
 
+/// Who is in front, each time that changes, and once a minute so an answer left
+/// on the clipboard is still forgotten. Only while there is one to follow.
+///
+/// A thread rather than a timer: each message redraws, and this looks often
+/// enough to be ahead of a paste that follows a switch.
+fn front_stream() -> impl iced::futures::Stream<Item = Message> {
+    let (tx, rx) = iced::futures::channel::mpsc::unbounded();
+    std::thread::spawn(move || {
+        let (mut last, mut told) = (None, None::<Instant>);
+        while !tx.is_closed() {
+            let front = copycopy_platform::front_app();
+            if front != last || told.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+                last.clone_from(&front);
+                told = Some(Instant::now());
+                if tx.unbounded_send(Message::Front(front)).is_err() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    rx
+}
+
 /// How often a running resident asks for a new release.
 const UPDATE_EVERY: Duration = Duration::from_secs(24 * 3600);
 
@@ -2114,6 +2305,9 @@ fn subscription(state: &State) -> Subscription<Message> {
     ];
     if state.fade_out.is_animating(Instant::now()) {
         subs.push(window::frames().map(|_| Message::Redraw));
+    }
+    if state.answer.is_some() {
+        subs.push(Subscription::run(front_stream));
     }
     if state.doomed.is_some() {
         subs.push(iced::time::every(Duration::from_millis(500)).map(|_| Message::Forget));
@@ -2547,6 +2741,17 @@ mod tests {
         for (before, after) in [("", "7"), ("", "0"), ("", "12"), ("v", "v1"), ("12", "1")] {
             assert_eq!(numbered(before, after), None, "{before:?} → {after:?}");
         }
+    }
+
+    #[test]
+    fn an_answer_shows_its_values_only_away_from_an_ai() {
+        let from = ["Google Chrome".to_string(), "chrome".to_string()];
+        let may = |front| Answer::may_show(&from, front);
+        assert!(may(Some("Zed")));
+        assert!(!may(Some("Google Chrome")), "where it came from");
+        assert!(!may(Some("Chrome")), "under its other name");
+        assert!(!may(Some("Claude")), "another AI");
+        assert!(!may(None), "unknown, or copycopy itself");
     }
 
     #[test]

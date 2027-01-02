@@ -52,9 +52,12 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
 - **English or French**, English until you pick French in the settings.
 - **Secrets are never stored**: whatever a password manager marks as
   confidential is dropped before it is written.
-- **Emails and keys masked on copy**: what copycopy copies back carries
-  `[email]` and `[secret]` instead. The preview shows the text as it will land,
-  with a button under it to show or mask them.
+- **Emails and keys masked on every copy**, even an ordinary `Ctrl+C`: what you
+  paste carries `[email-1]` and `[secret-2]` instead. `Shift+Enter` in copycopy
+  copies the original, and the settings turn it off.
+- **AI answers filled back in**: copy an answer that says `[secret-2]`, paste it
+  in another application, and the real value is there. Never in the one it came
+  from. Kept in memory for an hour, never on disk.
 - **Edit before copying**: Edit (or `⌘E` / `Ctrl+E`) turns the preview into an
   editor; `⌘↩` / `Ctrl+Enter` copies the result, kept as a new entry.
 - **Nothing leaves your machine**: no account, no cloud, no telemetry. The one
@@ -98,6 +101,7 @@ cargo build --release -p copycopy && ./target/release/copycopy
 | `↑` `↓` | move in the list |
 | `Enter`, or a double-click | copy back and close |
 | `1`…`6`, with the search empty | copy that row and close |
+| `Shift+Enter` | copy as it is, nothing masked |
 | `Ctrl+1`…`6` | filter by type |
 | `⌘E` (macOS), `Ctrl+E` (elsewhere) | edit before copying |
 | `Ctrl+B` | pin |

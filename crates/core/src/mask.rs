@@ -15,10 +15,14 @@
 //! - the password in `scheme://user:password@host`;
 //! - the value of a `password`, `secret`, `token`, `api_key`… key.
 //!
+//! An identifier or an expression is not a secret: every ordinary copy goes
+//! through here, and `token = next_token()` must survive a copy and paste.
+//!
 //! ponytail: shapes, not entropy — a random string with no prefix and no key
 //! name in front of it goes through. Add an entropy check if that bites.
 
 use std::ops::Range;
+use std::time::{Duration, Instant};
 
 pub const EMAIL: &str = "[email]";
 pub const SECRET: &str = "[secret]";
@@ -48,6 +52,8 @@ pub fn find(text: &str, emails: bool, secrets: bool) -> Vec<(Range<usize>, Found
         found.extend(
             merged(secret_ranges(text))
                 .into_iter()
+                // Already masked: masking it again would lose the value.
+                .filter(|r| !is_placeholder(&text[r.clone()]))
                 .map(|r| (r, Found::Secret)),
         );
     }
@@ -81,6 +87,140 @@ pub fn mask(text: &str, emails: bool, secrets: bool) -> String {
     }
     out.push_str(&text[at..]);
     out
+}
+
+/// `[email]`, `[secret]`, or either with a number, and nothing around it.
+fn is_placeholder(s: &str) -> bool {
+    s == EMAIL || s == SECRET || matches!(numbered(s, 0), Some((_, end)) if end == s.len())
+}
+
+/// The number of the placeholder starting at `at`, and where it ends.
+fn numbered(s: &str, at: usize) -> Option<(u64, usize)> {
+    let rest = &s[at..];
+    let digits = (rest.strip_prefix("[email-")).or_else(|| rest.strip_prefix("[secret-"))?;
+    let close = digits.find(']')?;
+    if !digits[..close].bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = digits[..close].parse().ok()?;
+    Some((n, at + rest.len() - digits.len() + close + 1))
+}
+
+/// How long a value is remembered after it was last used.
+pub const KEEP: Duration = Duration::from_secs(3600);
+
+struct Known {
+    n: u64,
+    kind: Found,
+    value: String,
+    used: Instant,
+}
+
+/// What each numbered placeholder stands for, so an answer that reuses them can
+/// be given its values back. In memory only, and never printed: it has no
+/// `Debug` on purpose.
+///
+/// A number is never given twice, across restarts too (`next` is persisted by
+/// the caller): an old answer must come back unchanged, not with the value of
+/// someone else.
+pub struct Vault {
+    known: Vec<Known>,
+    next: u64,
+}
+
+/// A text on its way to the clipboard.
+#[derive(PartialEq, Eq)]
+pub struct Outgoing {
+    /// Every value hidden, every placeholder left alone.
+    pub hidden: String,
+    /// The same with the known placeholders given their values back; `None`
+    /// when the text holds none.
+    pub restored: Option<String>,
+}
+
+impl Vault {
+    pub fn new(next: u64) -> Self {
+        Self {
+            known: Vec::new(),
+            next: next.max(1),
+        }
+    }
+
+    /// The number the next new value will get.
+    pub fn next(&self) -> u64 {
+        self.next
+    }
+
+    pub fn outgoing(&mut self, text: &str, emails: bool, secrets: bool, now: Instant) -> Outgoing {
+        self.known.retain(|k| now.duration_since(k.used) < KEEP);
+        let found = find(text, emails, secrets);
+        let mut hidden = String::with_capacity(text.len());
+        let mut restored = String::with_capacity(text.len());
+        let mut any = false;
+        let mut at = 0;
+        for (range, kind) in found {
+            let plain = &text[at..range.start];
+            hidden.push_str(plain);
+            any |= self.restore_into(plain, &mut restored, now);
+            let placeholder = self.number(&text[range.clone()], kind, now);
+            hidden.push_str(&placeholder);
+            restored.push_str(&placeholder);
+            at = range.end;
+        }
+        hidden.push_str(&text[at..]);
+        any |= self.restore_into(&text[at..], &mut restored, now);
+        Outgoing {
+            hidden,
+            restored: any.then_some(restored),
+        }
+    }
+
+    /// The placeholder for `value`: the one it already has, or a new one.
+    fn number(&mut self, value: &str, kind: Found, now: Instant) -> String {
+        let known = (self.known.iter_mut()).find(|k| k.kind == kind && k.value == value);
+        let n = match known {
+            Some(known) => {
+                known.used = now;
+                known.n
+            }
+            None => {
+                let n = self.next;
+                self.next += 1;
+                self.known.push(Known {
+                    n,
+                    kind,
+                    value: value.to_string(),
+                    used: now,
+                });
+                n
+            }
+        };
+        let name = kind.placeholder();
+        format!("{}-{n}]", &name[..name.len() - 1])
+    }
+
+    /// Appends `text` to `out` with its known placeholders replaced. Whether
+    /// there was any.
+    fn restore_into(&mut self, text: &str, out: &mut String, now: Instant) -> bool {
+        let mut any = false;
+        let mut at = 0;
+        for (i, _) in text.match_indices('[') {
+            let Some((n, end)) = numbered(text, i) else {
+                continue;
+            };
+            let known = (self.known.iter_mut())
+                .find(|k| k.n == n && text[i..].starts_with(&k.kind.placeholder()[..6]));
+            if let Some(known) = known {
+                known.used = now;
+                out.push_str(&text[at..i]);
+                out.push_str(&known.value);
+                at = end;
+                any = true;
+            }
+        }
+        out.push_str(&text[at..]);
+        any
+    }
 }
 
 fn merged(mut ranges: Vec<(usize, usize)>) -> Vec<Range<usize>> {
@@ -122,7 +262,10 @@ fn email_ranges(s: &str) -> Vec<(usize, usize)> {
         }
         let host = &s[at + 1..end];
         let tld = host.rsplit('.').next().unwrap_or("");
+        // `git@github.com:owner/repo` is where a clone comes from, not someone.
+        let remote = &s[start..at] == "git" && b.get(end) == Some(&b':');
         if start < at
+            && !remote
             && host.contains('.')
             && tld.len() >= 2
             && tld.bytes().all(|c| c.is_ascii_alphabetic())
@@ -277,6 +420,7 @@ fn key_values(s: &str, found: &mut Vec<(usize, usize)>) {
             continue;
         }
         j = run(b, j, |c| c == b' ' || c == b'\t');
+        let quoted = matches!(b.get(j), Some(b'"' | b'\'' | b'`'));
         let (from, to) = match b.get(j) {
             Some(&q @ (b'"' | b'\'' | b'`')) => {
                 let to = j
@@ -294,9 +438,24 @@ fn key_values(s: &str, found: &mut Vec<(usize, usize)>) {
             ),
         };
         // Short values are counts and flags (`max_tokens: 512`), not secrets.
-        if to - from >= 6 {
+        let shouted = !s[end - key.len()..end]
+            .bytes()
+            .any(|c| c.is_ascii_lowercase());
+        if to - from >= 6 && (quoted || literal(&s[from..to], shouted)) {
             found.push((from, to));
         }
         i = to.max(end);
     }
+}
+
+/// Whether an unquoted value is one, rather than an identifier, a type or an
+/// expression: `token: String`, `password = read_password()`. A value made of
+/// letters alone could be either; under a shouted key, as in `DB_PASSWORD`,
+/// it is an environment file and counts.
+fn literal(value: &str, shouted: bool) -> bool {
+    !value.contains("::")
+        && !value.contains(|c| "(){}[]<>$".contains(c))
+        && (shouted
+            || (value.bytes().any(|c| c.is_ascii_digit())
+                && !value.bytes().all(|c| c.is_ascii_digit() || c == b'.')))
 }

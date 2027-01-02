@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS clips (
     pinned   INTEGER NOT NULL DEFAULT 0
 );
 
+-- The number of the next masked value, never the value itself.
+CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
 CREATE INDEX IF NOT EXISTS clips_order ON clips(pinned DESC, at DESC, id DESC);
 
 -- External-content table: the text lives in `clips`, FTS only keeps the index.
@@ -101,6 +104,25 @@ impl Store {
         let conn = Connection::open(dir.join("copycopy.db")).map_err(|e| e.to_string())?;
         conn.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
         Ok(Self { conn, images })
+    }
+
+    /// The number the next masked value gets; see `mask::Vault`.
+    pub fn next_mask(&self) -> u64 {
+        self.conn
+            .query_row("SELECT value FROM counters WHERE name = 'mask'", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map_or(1, |n| n as u64)
+    }
+
+    pub fn set_next_mask(&self, n: u64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO counters(name, value) VALUES('mask', ?1)",
+                params![n as i64],
+            )
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 
     /// Inserts an entry, or bumps the existing one when the content is already

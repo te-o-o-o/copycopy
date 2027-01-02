@@ -162,7 +162,7 @@ mod imp {
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicI32, Ordering};
 
-    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 
     // Four C calls: not worth a crate. CoreGraphics posts the keystroke, and
     // ApplicationServices says whether macOS lets us — it drops synthetic
@@ -184,7 +184,7 @@ mod imp {
     }
 
     pub fn remember_target() {
-        if let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() {
+        if let Some(app) = crate::macos::front() {
             TARGET.store(app.processIdentifier(), Ordering::Relaxed);
         }
     }

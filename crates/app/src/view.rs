@@ -855,7 +855,18 @@ fn foot<'a>(state: &'a State, item: &'a ClipItem, p: Palette) -> Option<Element<
         }
         _ => None,
     };
-    (*found != (0, 0) || open.is_some()).then(|| lines.push(open).into())
+    // Something will be masked: the way round it, once.
+    let as_is = (found.1 > 0 && secrets || found.0 > 0 && emails).then(|| {
+        row![
+            space(),
+            link_button(
+                l.tr("Copier en clair (Maj+Entrée)", "Copy as is (Shift+Enter)"),
+                Message::ActivateAsIs,
+                p
+            ),
+        ]
+    });
+    (*found != (0, 0) || open.is_some()).then(|| lines.push(as_is).push(open).into())
 }
 
 /// Cuts `body` into the spans `rich_text` draws: a colour per token kind, and

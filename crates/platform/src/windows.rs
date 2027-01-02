@@ -19,9 +19,9 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId,
-    RegisterClassW, TranslateMessage, CW_USEDEFAULT, HWND_MESSAGE, MSG, WM_CLIPBOARDUPDATE,
-    WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
+    GetWindowThreadProcessId, RegisterClassW, TranslateMessage, CW_USEDEFAULT, HWND_MESSAGE, MSG,
+    WM_CLIPBOARDUPDATE, WNDCLASSW,
 };
 
 use crate::Capture;
@@ -311,13 +311,22 @@ unsafe fn read_hdrop() -> Option<Vec<std::path::PathBuf>> {
 
 /// Name of the executable owning the clipboard, without path or extension.
 unsafe fn owner_process_name() -> Option<String> {
-    let owner = unsafe { GetClipboardOwner() };
-    if owner.is_null() {
+    unsafe { process_name(GetClipboardOwner()) }
+}
+
+/// The same name for the window in front, `None` when it is ours.
+pub(crate) fn front_app() -> Option<String> {
+    unsafe { process_name(GetForegroundWindow()) }
+}
+
+/// Name of the executable behind a window, unless that is copycopy.
+unsafe fn process_name(window: HWND) -> Option<String> {
+    if window.is_null() {
         return None;
     }
     let mut pid: u32 = 0;
-    unsafe { GetWindowThreadProcessId(owner, &mut pid) };
-    if pid == 0 {
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    if pid == 0 || pid == std::process::id() {
         return None;
     }
     let handle: HANDLE = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
