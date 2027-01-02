@@ -38,15 +38,17 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
 - **Filters** by type — text, code, links, images, files — with `Ctrl+1`…`6`.
 - **Full preview**: code in colour, its language recognised from the snippet
   alone; pictures, including image files copied in Finder or Explorer.
+- **Links** show their site first, with a button to open them.
 - **Files go back as files**: paste them into a file manager, a chat or a
   mail, or drag them straight out of the list (Windows, macOS). Files that
   have since moved or gone are marked as such.
-- **Pin** what you reuse, delete what you don't — and undo it if you slipped.
+- **Pin** what you reuse, delete what you don't — and undo it within six
+  seconds if you slipped.
 - **Auto-paste** (optional): the entry lands where your cursor was. Everywhere
   but Wayland.
 - **Starts with your session** (optional), silently in the background.
-- **Three pairs of light and dark themes**: soft greys by default, or
-  Minuit and Lavande, or Clinique.
+- **Three pairs of light and dark themes**: plain white and a misty
+  blue-grey by default, or Lavande and Minuit, or Clinique.
 - **English or French**, English until you pick French in the settings.
 - **Secrets are never stored**: whatever a password manager marks as
   confidential is dropped before it is written.
@@ -93,9 +95,14 @@ cargo build --release -p copycopy && ./target/release/copycopy
 |---|---|
 | **`Cmd+Shift+V`** (macOS), **`Ctrl+Alt+V`** (elsewhere) | open the window |
 | type | search |
-| `Enter` | copy back and close |
+| `↑` `↓` | move in the list |
+| `Enter`, or a double-click | copy back and close |
+| `1`…`6`, with the search empty | copy that row and close |
+| `Ctrl+1`…`6` | filter by type |
+| `⌘E` (macOS), `Ctrl+E` (elsewhere) | edit before copying |
 | `Ctrl+B` | pin |
-| `Esc` | close |
+| `Delete` or `Ctrl+D` | delete |
+| `Esc` | clear the search, then close |
 
 ## Where it runs
 
