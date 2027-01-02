@@ -96,6 +96,7 @@ pub fn install(_version: &str) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::os::unix::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::sync::OnceLock;
 
@@ -232,9 +233,34 @@ mod mac {
             .arg(&target.bundle)
             .arg(std::process::id().to_string())
             .arg(dir)
+            // Its own group: started at login, this process is a launchd job,
+            // and launchd kills the rest of a job's group when the job ends.
+            // The script died there, before the swap.
+            .process_group(0)
             .spawn()
             .map(drop)
             .map_err(|e| e.to_string())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Run by hand, as a launchd job: the swap has to outlive the process
+        /// that started it, and only launchd kills what a job leaves behind.
+        /// `SWAP_DIR` holds `old.app` and `new/copycopy.app`.
+        #[test]
+        #[ignore = "needs launchd, see the comment"]
+        fn swap_from_a_launchd_job() {
+            let root = PathBuf::from(std::env::var("SWAP_DIR").unwrap());
+            let target = Target {
+                bundle: root.join("old.app"),
+                identifier: String::new(),
+                requirement: String::new(),
+            };
+            let dir = root.join("new");
+            swap(&target, &dir.join("copycopy.app"), &dir).unwrap();
+        }
     }
 }
 
