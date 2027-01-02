@@ -56,9 +56,9 @@ compiles.
   missing and cannot be dragged.
 - **The logo is drawn by code.** The window icon, the Dock icon and every
   installer icon come from one function, so they cannot drift apart.
-- **Three pairs of themes.** Plain greys by default, with one muted
-  blue-green accent; Minuit and Lavande, built from the logo's colours, and
-  Clinique in the settings.
+- **Three pairs of themes.** Soft greys by default, with one muted
+  accent; Minuit and Lavande, a blue-violet night and its day, and Clinique in
+  the settings.
 - **Updates.** Once a day, `curl` reads which tag `/releases/latest` redirects
   to: no API, no JSON. On macOS, *Install* downloads the release zip and keeps
   it only if `codesign -R` finds the installed app's own signature on it, then
