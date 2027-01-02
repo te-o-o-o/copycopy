@@ -177,10 +177,23 @@ fn icon_button<'a>(
 
 /// A word to press: "Undo", "Open the link".
 pub fn link_button<'a>(says: &'a str, on_press: Message, p: Palette) -> Element<'a, Message> {
+    link_button_in(p.bright, says, on_press, p)
+}
+
+/// The same, in a colour of its own.
+fn link_button_in<'a>(
+    ink: iced::Color,
+    says: &'a str,
+    on_press: Message,
+    p: Palette,
+) -> Element<'a, Message> {
     button(text(says).size(13.0).font(t::MEDIUM))
         .padding(Padding::from([5, 8]))
         .on_press(on_press)
-        .style(quiet(p, false, p.bright))
+        .style(move |theme, status| button::Style {
+            text_color: ink,
+            ..quiet(p, false, ink)(theme, status)
+        })
         .into()
 }
 
@@ -848,7 +861,8 @@ fn foot<'a>(state: &'a State, item: &'a ClipItem, p: Palette) -> Option<Element<
             row![
                 text(format!("{n} {word} {how}")).size(13.0).color(p.faint),
                 space(),
-                link_button(says, flip, p),
+                // The colour of what it masks, in the text above.
+                link_button_in(p.accent, says, flip, p),
             ]
             .align_y(iced::Alignment::Center),
         );
