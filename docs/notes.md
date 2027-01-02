@@ -23,6 +23,8 @@ folder.
 | Source application | yes | yes, with its icon | yes | no |
 | Global shortcut | `Ctrl+Alt+V` | `Cmd+Shift+V` | `Ctrl+Alt+V` | none: bind `copycopy --show` in your compositor |
 | Auto-paste | yes | yes, after granting Accessibility | yes | no |
+| Masking ordinary copies | tests only, never tried | yes | tests only, never tried | tests only, never tried |
+| Filling AI answers back in | never tried | yes | never tried | no |
 | Drag out of the list | yes | yes | no | no |
 | Release package installed by hand | not recorded | 0.5.0 disk image, dragged onto its Applications link | not recorded | not recorded |
 
@@ -38,8 +40,12 @@ compiles.
 - **Masking works on shapes, not entropy.** A secret is found by its prefix
   (`ghp_`, `sk-`, `AKIA`…), its form (JWT, PEM key, `Bearer`, the password in a
   URL) or the key before it (`password=`, `api_key:`). A random string with
-  none of these goes through. The entry is stored and previewed as copied;
-  only the copy back is masked.
+  none of these goes through. The entry is stored as copied.
+- **Every copy is masked, not only ours.** An ordinary copy is rewritten on the
+  clipboard as `[email-1]`, `[secret-2]`. What the numbers stand for stays in
+  memory for an hour; only the next number is on disk. A text that uses known
+  numbers gets its values back in any application but the one it was copied
+  from and the known AI ones.
 - **iced, not egui.** egui cannot draw colour emoji. iced, through cosmic-text,
   draws emoji, skin tones and family sequences, and finds fallback fonts on its
   own.
@@ -69,6 +75,10 @@ compiles.
 
 ## Known limits
 
+- **Masking an ordinary copy takes a moment**: up to about 200 ms on macOS. A
+  faster paste gets the original.
+- **A browser is one application**, whatever the tab: an answer copied from an
+  AI application fills in when pasted into an AI page.
 - **GNOME on Wayland** lets no background application read the clipboard.
   KDE, Sway, Hyprland and COSMIC do. This is a platform limit, not a bug.
 - **Signing**: the macOS release is signed with a self-signed identity

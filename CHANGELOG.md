@@ -15,6 +15,7 @@
 ### Changed
 
 - Masked values are numbered: the same value keeps its number.
+- Show and Mask, under the preview, take the theme's colour.
 - Code is no longer taken for a secret (`token = next_token()`), nor a git
   remote for an email. A password made of letters only, after a lowercase key
   and without quotes, now goes through.
