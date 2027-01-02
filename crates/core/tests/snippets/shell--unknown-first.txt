@@ -1,0 +1,1 @@
+mytool stop; git pull && cargo build --release

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A line of chained commands is recognised as code even when the first one is
+  unknown (`mytool stop; git pull && cargo build`), and so are common macOS
+  commands such as `osascript` and `ditto`. An entry already in the history
+  keeps its category until it is deleted and copied again.
+
 ## 0.10.0 (2027-01-02)
 
 ### Added

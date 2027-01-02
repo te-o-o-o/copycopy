@@ -723,18 +723,31 @@ const SHELL_COMMANDS: &[&str] = &[
     "xargs",
     "ln",
     "go",
+    // macOS. Not `open` nor `sleep`: sentences start with them too.
+    "osascript",
+    "ditto",
+    "xattr",
+    "codesign",
+    "launchctl",
+    "pbcopy",
+    "pbpaste",
 ];
 
 fn shell(t: &str) -> u32 {
     let lines: Vec<&str> = content_lines(t).collect();
     let exact = |word: &str| cap(lines.iter().filter(|l| **l == word).count());
+    let known = |part: &str| {
+        part.split_whitespace()
+            .next()
+            .is_some_and(|w| SHELL_COMMANDS.contains(&w))
+    };
+    // Every command of a chain: the first one may be a tool nobody listed.
     let commands = cap(lines
         .iter()
-        .filter(|l| {
-            l.split_whitespace()
-                .next()
-                .is_some_and(|w| SHELL_COMMANDS.contains(&w))
-        })
+        .flat_map(|l| l.split("; "))
+        .flat_map(|l| l.split(" && "))
+        .flat_map(|l| l.split(" | "))
+        .filter(|part| known(part))
         .count());
     let thens = cap(lines
         .iter()
@@ -744,7 +757,7 @@ fn shell(t: &str) -> u32 {
     // One command on its own, with a flag, a pipe or a path: what gets copied
     // from a README. Without one of those, `cat is asleep` would qualify.
     let one_command = lines.len() == 1
-        && commands == 1
+        && known(lines[0])
         && [" -", " | ", "./", "/", "~"]
             .iter()
             .any(|m| lines[0].contains(m));
