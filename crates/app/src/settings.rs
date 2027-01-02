@@ -331,7 +331,10 @@ fn behaviour(state: &State, p: Palette) -> Element<'_, Message> {
         startup,
         setting(
             l.tr("Masquer les e-mails", "Mask emails"),
-            l.tr("Remplacés par [email] au collage", "Pasted as [email]"),
+            l.tr(
+                "Collés en [email-1], [email-2]…",
+                "Pasted as [email-1], [email-2]…"
+            ),
             Some(switch(emails, Message::SetHideEmails, p)),
             p,
         ),
@@ -342,6 +345,18 @@ fn behaviour(state: &State, p: Palette) -> Element<'_, Message> {
                 "Keys, tokens and passwords",
             ),
             Some(switch(secrets, Message::SetHideSecrets, p)),
+            p,
+        ),
+        setting(
+            l.tr(
+                "Masquer aussi hors de copycopy",
+                "Mask outside copycopy too"
+            ),
+            l.tr(
+                "Chaque copie, dans toutes les apps",
+                "Every copy, in every application",
+            ),
+            Some(switch(state.hide_copies(), Message::SetHideCopies, p)),
             p,
         ),
         setting(

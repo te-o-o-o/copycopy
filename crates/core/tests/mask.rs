@@ -81,3 +81,85 @@ fn find_returns_exactly_what_mask_replaces() {
     }
     assert_eq!(by_hand, mask(text, true, true));
 }
+
+#[test]
+fn code_and_remotes_survive() {
+    for text in [
+        "let token = next_token();",
+        "pub token: String,",
+        "token: &'static str",
+        "let secret = self.config.secret;",
+        "password=$DB_PASSWORD",
+        "if (token === undefined) return",
+        "token_count = 1048576",
+        "git clone git@github.com:te-o-o-o/copycopy.git",
+        "password=[secret-12]",
+        "password: [secret]",
+    ] {
+        assert_eq!(mask(text, true, true), text);
+    }
+    assert_eq!(
+        mask(&format!("DB_PASSWORD={}", "abc".repeat(3)), true, true),
+        "DB_PASSWORD=[secret]"
+    );
+}
+
+mod vault {
+    use copycopy_core::mask::{Vault, KEEP};
+    use std::time::Instant;
+
+    const KEY: &str = "sk-abcdefghijklmnopqrstuvwxyz0123";
+
+    #[test]
+    fn an_answer_gets_its_values_back() {
+        let (mut v, now) = (Vault::new(1), Instant::now());
+        let sent = v.outgoing(
+            &format!("log a@x.io and b@x.io in with {KEY}, a@x.io"),
+            true,
+            true,
+            now,
+        );
+        assert_eq!(
+            sent.hidden,
+            "log [email-1] and [email-2] in with [secret-3], [email-1]"
+        );
+        assert!(sent.restored.is_none());
+
+        let answer = "login(\"[email-2]\", password=\"[secret-3]\") // café [email-9] [email]";
+        let back = v.outgoing(answer, true, true, now);
+        assert!(back.hidden == answer, "the placeholders are left alone");
+        assert_eq!(
+            back.restored.unwrap(),
+            format!("login(\"b@x.io\", password=\"{KEY}\") // café [email-9] [email]")
+        );
+    }
+
+    #[test]
+    fn a_new_value_in_an_answer_stays_hidden() {
+        let (mut v, now) = (Vault::new(1), Instant::now());
+        v.outgoing("a@x.io", true, true, now);
+        let back = v.outgoing("[email-1], cc new@x.io", true, true, now);
+        assert_eq!(back.hidden, "[email-1], cc [email-2]");
+        assert_eq!(back.restored.unwrap(), "a@x.io, cc [email-2]");
+    }
+
+    #[test]
+    fn the_kind_has_to_match_too() {
+        let (mut v, now) = (Vault::new(1), Instant::now());
+        v.outgoing("a@x.io", true, true, now);
+        assert!(v.outgoing("[secret-1]", true, true, now).restored.is_none());
+    }
+
+    #[test]
+    fn values_are_forgotten_and_numbers_never_reused() {
+        let (mut v, now) = (Vault::new(7), Instant::now());
+        assert_eq!(v.outgoing("a@x.io", true, true, now).hidden, "[email-7]");
+        let later = now + KEEP;
+        assert!(v
+            .outgoing("[email-7]", true, true, later)
+            .restored
+            .is_none());
+        assert_eq!(v.outgoing("b@x.io", true, true, later).hidden, "[email-8]");
+        assert_eq!(v.next(), 9);
+    }
+}

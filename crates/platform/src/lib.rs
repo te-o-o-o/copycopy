@@ -177,6 +177,23 @@ pub(crate) fn secret_marked() -> Option<bool> {
     None
 }
 
+/// The application in front, named the way `Capture::source` names it. `None`
+/// when it is copycopy itself, or when the system does not say: Wayland.
+pub fn front_app() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    return macos::front_app();
+    #[cfg(target_os = "windows")]
+    return windows::front_app();
+    #[cfg(target_os = "linux")]
+    return match std::env::var_os("WAYLAND_DISPLAY") {
+        // Xwayland only knows its own windows: a wrong answer, not a partial one.
+        Some(_) => None,
+        None => x11::front_app(),
+    };
+    #[allow(unreachable_code)]
+    None
+}
+
 /// Whether a window at `x, y` sized `w, h` would show on a connected screen.
 ///
 /// Only Windows needs asking: it alone honours coordinates that land off

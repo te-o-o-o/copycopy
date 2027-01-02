@@ -11,9 +11,10 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use copycopy_core::ClipEvent;
+use objc2::rc::Retained;
 use objc2_app_kit::{
     NSPasteboard, NSPasteboardType, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
-    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSRunningApplication, NSWorkspace,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSRunningApplication,
 };
 use objc2_foundation::{NSString, NSURL};
 
@@ -48,7 +49,7 @@ fn run(tx: Sender<Capture>) {
     loop {
         std::thread::sleep(INTERVAL);
         // AppKit hands back autoreleased objects — every `types`, `dataForType`
-        // (a copied picture: megabytes), `frontmostApplication` — and a thread
+        // (a copied picture: megabytes), the application in front — and a thread
         // of our own has no autorelease pool unless it makes one: nothing was
         // ever freed. 908 MB after two hours, 350 live `NSData`, 902 live
         // `NSRunningApplication`. One pool per tick drains them.
@@ -220,7 +221,7 @@ impl Frontmost {
     }
 
     fn observe(&mut self) {
-        let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
+        let Some(app) = front() else {
             return;
         };
         // No bundle identifier: a process with no `Info.plist`, which the name
@@ -254,6 +255,39 @@ impl Frontmost {
             None => (String::new(), None),
         }
     }
+}
+
+/// The application in front, asked of the window server.
+///
+/// Not `NSWorkspace::frontmostApplication`: it answers from a copy that was
+/// seen to stay on the previous application for as long as the resident had
+/// no window, main loop running or not. Deprecated since 10.9, without a
+/// replacement that needs no permission; right every time, in 30 µs.
+pub(crate) fn front() -> Option<Retained<NSRunningApplication>> {
+    #[repr(C)]
+    struct Serial(u32, u32);
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn GetFrontProcess(serial: *mut Serial) -> i16;
+        fn GetProcessPID(serial: *const Serial, pid: *mut i32) -> i32;
+    }
+    let (mut serial, mut pid) = (Serial(0, 0), 0);
+    let known =
+        unsafe { GetFrontProcess(&mut serial) == 0 && GetProcessPID(&serial, &mut pid) == 0 };
+    known
+        .then(|| NSRunningApplication::runningApplicationWithProcessIdentifier(pid))
+        .flatten()
+}
+
+/// Its own pool: called from threads that have none (see `run`).
+pub(crate) fn front_app() -> Option<String> {
+    objc2::rc::autoreleasepool(|_| {
+        let app = front()?;
+        if app.processIdentifier() == std::process::id() as i32 {
+            return None;
+        }
+        app.localizedName().map(|n| n.to_string())
+    })
 }
 
 /// The application's icon as a small PNG.

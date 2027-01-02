@@ -401,44 +401,77 @@ impl Reader {
         }
     }
 
-    /// Name of the source application: WM_CLASS, falling back to the process name
-    /// through `_NET_WM_PID`. The owning window is often an unmapped utility
-    /// window, so we walk up the tree.
     fn describe_owner(&self, owner: u32) -> Option<String> {
-        let (conn, atoms) = (&self.conn, &self.atoms);
-        let mut win = owner;
-        for _ in 0..8 {
-            if let Ok(Ok(r)) = conn
-                .get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-                .map(|c| c.reply())
-            {
-                if !r.value.is_empty() {
-                    let parts: Vec<&[u8]> = r
-                        .value
-                        .split(|b| *b == 0)
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if let Some(class) = parts.last() {
-                        return Some(String::from_utf8_lossy(class).into_owned());
-                    }
-                }
-            }
-            if let Ok(Ok(r)) = conn
-                .get_property(false, win, atoms.net_wm_pid, AtomEnum::CARDINAL, 0, 1)
-                .map(|c| c.reply())
-            {
-                if let Some(pid) = r.value32().and_then(|mut v| v.next()) {
-                    if let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
-                        return Some(comm.trim().to_string());
-                    }
-                }
-            }
-            let tree = conn.query_tree(win).ok()?.reply().ok()?;
-            if tree.parent == x11rb::NONE || tree.parent == tree.root {
-                break;
-            }
-            win = tree.parent;
-        }
-        None
+        describe(&self.conn, self.atoms.net_wm_pid, owner)
     }
+}
+
+/// Name of the source application: WM_CLASS, falling back to the process name
+/// through `_NET_WM_PID`. The owning window is often an unmapped utility
+/// window, so we walk up the tree.
+fn describe(conn: &RustConnection, net_wm_pid: u32, owner: u32) -> Option<String> {
+    let mut win = owner;
+    for _ in 0..8 {
+        if let Ok(Ok(r)) = conn
+            .get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+            .map(|c| c.reply())
+        {
+            if !r.value.is_empty() {
+                let parts: Vec<&[u8]> = r
+                    .value
+                    .split(|b| *b == 0)
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if let Some(class) = parts.last() {
+                    return Some(String::from_utf8_lossy(class).into_owned());
+                }
+            }
+        }
+        if let Ok(Ok(r)) = conn
+            .get_property(false, win, net_wm_pid, AtomEnum::CARDINAL, 0, 1)
+            .map(|c| c.reply())
+        {
+            if let Some(pid) = r.value32().and_then(|mut v| v.next()) {
+                if let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
+                    return Some(comm.trim().to_string());
+                }
+            }
+        }
+        let tree = conn.query_tree(win).ok()?.reply().ok()?;
+        if tree.parent == x11rb::NONE || tree.parent == tree.root {
+            break;
+        }
+        win = tree.parent;
+    }
+    None
+}
+
+/// The application whose window has the focus, named as a source is. One
+/// connection per thread, kept: this is asked many times a second.
+pub(crate) fn front_app() -> Option<String> {
+    thread_local! {
+        static X: Option<(RustConnection, u32, u32, u32)> = {
+            let atom = |conn: &RustConnection, name: &str| {
+                Some(conn.intern_atom(false, name.as_bytes()).ok()?.reply().ok()?.atom)
+            };
+            x11rb::connect(None).ok().and_then(|(conn, screen)| {
+                let root = conn.setup().roots[screen].root;
+                let active = atom(&conn, "_NET_ACTIVE_WINDOW")?;
+                let pid = atom(&conn, "_NET_WM_PID")?;
+                Some((conn, root, active, pid))
+            })
+        };
+    }
+    X.with(|x| {
+        let (conn, root, active, pid) = x.as_ref()?;
+        let window = conn
+            .get_property(false, *root, *active, AtomEnum::WINDOW, 0, 1)
+            .ok()?
+            .reply()
+            .ok()?
+            .value32()?
+            .next()
+            .filter(|w| *w != x11rb::NONE)?;
+        describe(conn, *pid, window).filter(|name| !name.eq_ignore_ascii_case("copycopy"))
+    })
 }

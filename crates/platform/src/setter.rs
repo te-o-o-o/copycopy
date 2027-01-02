@@ -53,6 +53,20 @@ impl Setter {
         Ok(())
     }
 
+    /// Swaps the text on the clipboard, only if it is still `old`: what the user
+    /// copied in the meantime must never be overwritten.
+    pub fn replace(&mut self, old: &str, new: &str) -> bool {
+        let Some(clip) = self.inner.as_mut() else {
+            return false;
+        };
+        if clip.get_text().ok().as_deref() != Some(old) {
+            return false;
+        }
+        self.set(&Payload::Text(new.to_string()))
+            .map_err(|e| eprintln!("could not mask the clipboard: {e}"))
+            .is_ok()
+    }
+
     /// True when `event` is what we just put on the clipboard ourselves.
     ///
     /// Content hashing is not enough for an image: `arboard` can only write
