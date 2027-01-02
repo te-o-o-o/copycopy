@@ -324,10 +324,12 @@ mod tests {
                 let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
                 assert!(ratio >= 4.5, "{ratio:.2} on {ground:?}");
             }
-            // The current tab.
-            let (a, b) = (light(p.accent), light(p.selected));
-            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
-            assert!(ratio >= 4.5, "{ratio:.2} for the tab on {:?}", p.selected);
+            // The current tab, and the mask buttons under the preview.
+            for ground in [p.panel, p.selected] {
+                let (a, b) = (light(p.accent), light(ground));
+                let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                assert!(ratio >= 4.5, "{ratio:.2} for the accent on {ground:?}");
+            }
         }
     }
 }
