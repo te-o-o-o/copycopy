@@ -800,7 +800,20 @@ fn foot<'a>(state: &'a State, item: &'a ClipItem, p: Palette) -> Option<Element<
         return None;
     };
     let (emails, secrets) = state.masks();
-    let mut lines = column![].spacing(2);
+    // Something will be masked: the way round it, once. Above the
+    // others: it comes and goes with them, and they must not move under the
+    // pointer that has just clicked one.
+    let as_is = (found.1 > 0 && secrets || found.0 > 0 && emails).then(|| {
+        row![
+            space(),
+            link_button(
+                l.tr("Copier en clair (Maj+Entrée)", "Copy as is (Shift+Enter)"),
+                Message::ActivateAsIs,
+                p
+            ),
+        ]
+    });
+    let mut lines = column![].spacing(2).push(as_is);
     for (n, on, word, flip) in [
         (
             found.1,
@@ -855,18 +868,7 @@ fn foot<'a>(state: &'a State, item: &'a ClipItem, p: Palette) -> Option<Element<
         }
         _ => None,
     };
-    // Something will be masked: the way round it, once.
-    let as_is = (found.1 > 0 && secrets || found.0 > 0 && emails).then(|| {
-        row![
-            space(),
-            link_button(
-                l.tr("Copier en clair (Maj+Entrée)", "Copy as is (Shift+Enter)"),
-                Message::ActivateAsIs,
-                p
-            ),
-        ]
-    });
-    (*found != (0, 0) || open.is_some()).then(|| lines.push(as_is).push(open).into())
+    (*found != (0, 0) || open.is_some()).then(|| lines.push(open).into())
 }
 
 /// Cuts `body` into the spans `rich_text` draws: a colour per token kind, and
