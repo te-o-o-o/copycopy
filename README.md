@@ -5,7 +5,7 @@
   except your passwords. It's nosy, not evil.
 </p>
 
-<p align="center"><sub>v0.9.0 · Rust · Windows, Linux, macOS · MIT</sub></p>
+<p align="center"><sub>v0.9.1 · Rust · Windows, Linux, macOS · MIT</sub></p>
 
 <p align="center">
   <a href="#features">Features</a> ·
