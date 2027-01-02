@@ -45,8 +45,7 @@ and a shortcut brings it back. English, 日本語, emoji 🎉 and code all inclu
 - **Auto-paste** (optional): the entry lands where your cursor was. Everywhere
   but Wayland.
 - **Starts with your session** (optional), silently in the background.
-- **Three pairs of light and dark themes**: plain greys with a muted
-  blue-green accent by default, or
+- **Three pairs of light and dark themes**: soft greys by default, or
   Minuit and Lavande, or Clinique.
 - **English or French**, English until you pick French in the settings.
 - **Secrets are never stored**: whatever a password manager marks as
