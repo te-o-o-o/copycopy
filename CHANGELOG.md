@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- macOS: updating from the settings works when copycopy was started at login.
+  It used to quit without installing anything, and did not come back. The fix
+  is in the new version, so updating from 0.9.0 or earlier can still do it
+  once: open copycopy again and click Install a second time.
+
 ## 0.9.0 (2027-01-02)
 
 ### Added
